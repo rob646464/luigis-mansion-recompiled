@@ -7,6 +7,7 @@
 // counterparts; file data is transferred straight into guest memory. Every
 // operation completes immediately: synchronous calls return the result, async
 // ones also deliver it to their callback through an interrupt.
+// LM_CARD_LOG=1 logs every create/open/read/write/status call with its result.
 #include "recomp/hle.h"
 #include "recomp/sched.h"
 
@@ -23,6 +24,14 @@ constexpr int kChans = 2;
 bool sMounted[kChans]{};
 
 bool validChan(u32 chan) { return chan < kChans; }
+
+bool cardLog() {
+    static const bool on = [] {
+        const char* e = std::getenv("LM_CARD_LOG");
+        return e && *e && *e != '0';
+    }();
+    return on;
+}
 
 // Result for an operation on `chan` that needs a mounted card.
 s32 mountedOrError(u32 chan) {
@@ -132,6 +141,7 @@ s32 doCreate(u32 chan, u32 name, u32 size, u32 fileInfo) {
         fi.length = s32(size);
         storeFileInfo(fileInfo, fi);
     }
+    if (cardLog()) log("[card] create %u \"%s\" size 0x%X -> %d (file %d)", chan, Name(name).s, size, r, fi.fileNo);
     return r;
 }
 
@@ -140,6 +150,7 @@ s32 doRead(u32 fileInfo, u32 addr, u32 length, u32 offset) {
     if (const s32 r = mountedOrError(u32(fi.chan)); r != CARD_RESULT_READY) return r;
     const s32 r = CARDRead(&fi, hostp(addr), s32(length), s32(offset));
     if (r == CARD_RESULT_READY) wr32(fileInfo + 0x08, offset + length);
+    if (cardLog()) log("[card] read file %d 0x%X bytes at 0x%X -> %d", fi.fileNo, length, offset, r);
     return r;
 }
 
@@ -148,13 +159,16 @@ s32 doWrite(u32 fileInfo, u32 addr, u32 length, u32 offset) {
     if (const s32 r = mountedOrError(u32(fi.chan)); r != CARD_RESULT_READY) return r;
     const s32 r = CARDWrite(&fi, hostp(addr), s32(length), s32(offset));
     if (r == CARD_RESULT_READY) wr32(fileInfo + 0x08, offset + length);
+    if (cardLog()) log("[card] write file %d 0x%X bytes at 0x%X -> %d", fi.fileNo, length, offset, r);
     return r;
 }
 
 s32 doSetStatus(u32 chan, u32 fileNo, u32 stat) {
     if (const s32 r = mountedOrError(chan); r != CARD_RESULT_READY) return r;
     const CARDStat st = loadStat(stat);
-    return CARDSetStatus(s32(chan), s32(fileNo), &st);
+    const s32 r = CARDSetStatus(s32(chan), s32(fileNo), &st);
+    if (cardLog()) log("[card] set status file %u -> %d", fileNo, r);
+    return r;
 }
 
 void selfTest(Ctx& c);
@@ -269,6 +283,7 @@ HLE(CARDOpen) {  // (chan, name, fileInfo)
             wr32(gfi + 0x04, u32(-1));
         }
     }
+    if (cardLog()) log("[card] open %u \"%s\" -> %d", chan, Name(c.r[4]).s, r);
     c.r[3] = u32(r);
 }
 

@@ -16,6 +16,7 @@
 80006B0C LMOpenMemArchive__FPCcPv -
 80006CE8 getUnk70__13LMDvdFileInfoFv -
 80006CF0 getUnk64__13LMDvdFileInfoFv -
+80006CF8 getLength__13LMDvdFileInfoFv -
 80006D00 getArchive__13LMDvdFileInfoFv -
 80006D08 checkCurUnk0__9LMDvdFileFv -
 80006D24 getCurUnk4__9LMDvdFileFv -
@@ -36,7 +37,6 @@
 800084FC LMSetIntRenderModeVFilter__FUc -
 80008634 LMUpdateProgressiveMode__Fv -
 800089C8 __sinit_LMDisplayUtil_cpp -
-8000B4FC print__14JUTDirectPrintFUsUsPCce -
 8000F020 loadStaticData__9BootSceneFv -
 8000F0C8 init__9BootSceneFv -
 8000F1DC destroy__9BootSceneFv -
@@ -3038,6 +3038,7 @@
 8020A30C strncat -
 8020A358 strcat -
 8020A384 strncpy -
+8020A3C8 strcpy -
 8020A49C atoi -
 8020A560 strtol -
 8020A650 strtoul -

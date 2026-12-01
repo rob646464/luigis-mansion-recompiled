@@ -663,6 +663,19 @@ have, `fn_800B9680` damage x2, the debugger driver's newer SDK, a few game funct
   `ver::usa()` (not `!ver::pal()`). Boot values: `.ctors` 0x80200C80, FST max 0x4EB9 (arena end
   0x817FB140), `VI_NTSC`. Text and fonts are the game's own (`JUTResFont` from the disc, Shift-JIS):
   nothing to do. Memory cards go to `JAP/Card A`.
+- **Saving (issue #51, fixed).** The Japanese game wrote saves the file select did not accept
+  (fresh card: no save shown; over an existing save: the new copy was rejected and the game
+  fell back to the older one, so it "only read" GCIs). The version map named the save checksum
+  `fn_80184A2C` (USA `fn_8018689C`: two 16-bit sums over the 0x1FFC-byte save copy, stored in
+  its last word) `CARDWrite card/CARDWrite.c`, so the recompiler replaced it with the card HLE
+  and the checksum stayed 0 / stale. The name came from `gen_version_map.py`'s call-site
+  votes: the Japanese save writer (`fn_80184570`, USA `fn_80186290`) calls the same functions
+  in another order, and lining up its `bl` list with the USA one put `CARDWrite` on the
+  checksum. Callees the matcher pairs by identical fingerprint now keep that pairing, and the
+  SDK block bounds are taken before the votes (the false match had also widened them).
+  The save file (0x6000 bytes: banner/icon block, then two copies at 0x2000 and 0x4000,
+  written alternately) keeps a copy only if it passes that checksum. Test aid `LM_CARD_LOG=1` (every card
+  create/open/read/write/status call with its result).
 - **Hidden Mansion.** The Japanese game has its own (docs/HIDDEN_MANSION.md "The Japanese
   game"): the USA rules minus damage x2 and the raised heart threshold. The European/USA
   two-variant overlays and flag-hiding hooks are not applied on the Japanese base

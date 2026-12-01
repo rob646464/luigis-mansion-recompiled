@@ -756,7 +756,6 @@
 80104908 @20@onEnteredFlashlightBeam__9AEnFamilyFPQ24Koga14CharacterEvent -
 801415B8 __ct__15SaEnZakoUtilityFv -
 801415E4 __dt__15SaEnZakoUtilityFv -
-80184A2C CARDWrite card/CARDWrite.c
 8018B798 __ct__8JAIBasicFv -
 8018B888 initInterfaceMain__8JAIBasicFv -
 8018B9FC setRegisterTrackCallback__8JAIBasicFv -
@@ -1257,6 +1256,7 @@
 801AFF84 setBlendKonstAlpha__10J2DPictureFv -
 801B00C8 __ct__10J2DTextBoxFP7J2DPaneP20JSURandomInputStreamb -
 801B04CC __dt__10J2DTextBoxFv -
+801B0570 setFont__10J2DTextBoxFP7JUTFont -
 801B05E0 setString__10J2DTextBoxFPCce -
 801B06B0 setConnectParent__10J2DTextBoxFb -
 801B06E8 drawSelf__10J2DTextBoxFii -
@@ -1975,6 +1975,7 @@
 801C91F8 dispose__7JKRHeapFv -
 801C9248 copyMemory__7JKRHeapFPvPvUl -
 801C92D4 JKRDefaultMemoryErrorRoutine__FPvUli -
+801C9308 __nw__FUl -
 801C9350 __nw__FUli -
 801C939C __nw__FUlP7JKRHeapi -
 801C9408 __nwa__FUl -
@@ -2193,6 +2194,7 @@
 801D0A48 getName__10JUTNameTabCFUs -
 801D0A78 calcKeyCode__10JUTNameTabCFPCc -
 801D0AA8 set__7JUTRectFiiii -
+801D0ABC copy__7JUTRectFRC7JUTRect -
 801D0AE0 add__7JUTRectFii -
 801D0B14 intersect__7JUTRectFRC7JUTRect -
 801D0B94 move__7JUTRectFii -

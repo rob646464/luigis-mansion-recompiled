@@ -121,7 +121,14 @@ def gen_target(a, us, target):
         if u:
             us_to_pal.setdefault(u["name"], p["addr"])
 
+    sdk = [addr for addr, (n, tu, kind) in info.items() if kind == "same" and tu.startswith(SDK_PREFIXES)]
+    lo, hi = min(sdk), max(sdk)
+
     # Call-site agreement: matched callers with equally long bl lists name their callees.
+    # A callee the matcher paired by identical fingerprint ("same") keeps that pairing: a
+    # caller whose calls were reordered lines up the wrong callees (the Japanese save
+    # writer named the save checksum fn_80184A2C "CARDWrite", so the HLE replaced it: issue #51).
+    same = {r["pal"]["addr"] for r in recs if r["us"] and r["pal"] and r["kind"] == "same"}
     votes = defaultdict(Counter)
     for r in recs:
         u, p = r["us"], r["pal"]
@@ -132,7 +139,7 @@ def gen_target(a, us, target):
             continue
         for tu_, tp in zip(cu, cp):
             fu, fp = us.fat.get(tu_), pal.fat.get(tp)
-            if fu and fp and unnamed(info.get(tp, ["-"])[0]) and not unnamed(fu["name"]):
+            if fu and fp and tp not in same and unnamed(info.get(tp, ["-"])[0]) and not unnamed(fu["name"]):
                 votes[tp][(fu["name"], us.tu(tu_))] += 1
     for tp, c in votes.items():
         (name, tu), n = c.most_common(1)[0]
@@ -144,8 +151,7 @@ def gen_target(a, us, target):
 
     # The SDK is linked as one contiguous block; a pairing outside it is a false match by
     # the similarity matcher. Unmatched PAL functions inside it take the preceding TU.
-    sdk = [addr for addr, (n, tu, kind) in info.items() if kind == "same" and tu.startswith(SDK_PREFIXES)]
-    lo, hi = min(sdk), max(sdk)
+    # (Block bounds from the identical-fingerprint pairings, before call-site naming.)
     last_tu = ""
     for addr in sorted(info):
         e = info[addr]
