@@ -353,10 +353,14 @@ bool tab(const char* name) {
 // "Match window" (resolution_scale 0): one game pixel per window point. Aurora's 0 is the drawable's
 // pixels, twice the points in each direction on a Retina panel, so the default 1280x960 window
 // rendered 2560x1920, 4x the pixels (docs/RENDERING.md "Resolution"). A 1x display is unchanged.
-static float matchWindowScale() {
-    const AuroraWindowSize ws = aurora_get_window_size();
-    return ws.height > 0 ? float(ws.height) / 480.0f : 0.0f;
+// Where points and pixels are the same (Windows, Linux, any 1x display) this is aurora's own 0, so the
+// render size there stays exactly what it was (the window's pixels, also for PAL50's 528-line mode,
+// which a scale of height/480 would render taller than the window).
+static float matchWindowScale(const AuroraWindowSize& ws) {
+    if (ws.height == 0 || (ws.width == ws.native_fb_width && ws.height == ws.native_fb_height)) return 0.0f;
+    return float(ws.height) / 480.0f;
 }
+static float matchWindowScale() { return matchWindowScale(aurora_get_window_size()); }
 
 void applyResolution() {
     const int rs = port::settings().video.resolutionScale;
@@ -365,7 +369,7 @@ void applyResolution() {
 
 static void applyResolution(const AuroraWindowSize& ws) {
     const int rs = port::settings().video.resolutionScale;
-    VISetFrameBufferScale(rs > 0 ? float(rs) : (ws.height > 0 ? float(ws.height) / 480.0f : 0.0f));
+    VISetFrameBufferScale(rs > 0 ? float(rs) : matchWindowScale(ws));
 }
 
 // Keeps "match window" following a resize (aurora would keep a fixed scale while the window grows),

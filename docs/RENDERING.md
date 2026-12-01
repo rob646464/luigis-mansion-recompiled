@@ -3069,14 +3069,16 @@ byte-identical between `AURORA_GX_SEQ=0` and 1, with default settings and with E
 (One Enhanced-lighting run of the old path differed from all the others, including a rerun of
 the old path: the opening is not fully deterministic from run to run. Compare two runs per side.)
 
-**Merged split pairs at Original 30.** 0229 made the split affordable per command, but the two
-halves stayed unbatched at 30: `GX_AURORA_ACCURACY_EARLY_Z_MERGE` (0182) was set only above 30, so
-the draw cache was reset after every split draw. Measured on a base M1 (7-core GPU, 8 GB, macOS
-26.6.2), foyer with `LM_TEST_STATE=poltergust` at 1280x960: the FIFO thread limited the game to
-15.5 fps; with merged pairs 29.6 fps (GPU busy 25 -> 22 ms). At 2560x1920 the foyer reached 30 and a
-heavier room 20 fps, the GPU then being the limit. The merged form is the one every interpolated
-session already renders (578 px in 345 nursery frames from the exact split, above), so it is now
-used at every frame rate.
+**Merged split pairs stay off at Original 30.** PR #59 proposed `GX_AURORA_ACCURACY_EARLY_Z_MERGE`
+at every frame rate (the FIFO thread limited a base M1 to 15.5 fps in the foyer at 1280x960, 29.6
+merged). It changes the default picture: nursery test route at 30 fps (`tools/interp/scenarios.sh`
+input, frames 2580-2960), 295 px in 7 frames (2756-2762, the Game Boy Horror hand closing, up to 25
+levels), while `AURORA_EARLY_Z_MERGE=0` on the same build is byte-identical to main. The exact
+per-draw split keeps the hardware's order between draws (an earlier draw's colour is written
+before a later draw's early-Z depth); the merged pair writes the depth of every draw of the run
+first, so the later hand surface's depth (written even where its alpha test rejects) hides an
+earlier draw's edge that the hardware shows. Merging can only remove ordering, never restore it,
+so the exact split is the more accurate output and stays the Original 30 default.
 
 Test route for the key door (US): `LM_START_MAP=2 LM_START_APPEAR=6 LM_PATCHES=41,42` (Luigi
 counts as having every key), `LM_SKIP_TEST=2700:pos:-850,290,-600` (on the left stairs), input
