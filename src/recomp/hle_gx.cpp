@@ -594,7 +594,8 @@ void gx::applyAccuracySettings() {
     }
     if (flags != GXGetAuroraAccuracy()) GXSetAuroraAccuracy(flags);
     // LM_TEXGEN_BEYOND=0|1|2 (test aid): what a stage reads from a texcoord beyond GXSetNumTexGens
-    // ((0,0) / generated from its texgen (default, the console's behaviour) / texcoord 0).
+    // ((0,0) / generated from its texgen (1.1.5 and earlier) / texcoord 0 in its own texel units
+    // (default, Aurora patch 0253: the console's grain of the Mario painting, also Dolphin's)).
     static const int sBeyond = [] {
         const char* e = std::getenv("LM_TEXGEN_BEYOND");
         if (e) GXSetAuroraTexGenBeyondCount(u32(std::atoi(e)));
@@ -1564,13 +1565,17 @@ GXHLE(GXSetTevIndWarp) {
     // LM_IND_PATTERN=1 (test aid): replaces the noise in the Mario painting warp's 64x64 IA4
     // indirect texture (US 0x803CFD40, filled with random intensities by fn_8005FD80 at boot) with
     // a known pattern: intensity 15 (offset 0) in the left half, 0 (offset -5 texels in s and t)
-    // in the right half.
-    static const bool sPattern = [] { const char* e = std::getenv("LM_IND_PATTERN"); return e && e[0] == '1'; }();
+    // in the right half. LM_IND_PATTERN=2: a checkerboard of 8x8-texel squares (15 / 0), the
+    // pattern used to compare the coordinate mapping with Dolphin (docs/RENDERING.md); 3: all 15
+    // (no offset), the reference image for a checkerboard mask.
+    static const int sPattern = [] { const char* e = std::getenv("LM_IND_PATTERN"); return e ? std::atoi(e) : 0; }();
     if (const u32 img = sMapImage[sInd.order[c.r[4] & 3][1] & 7]; sPattern && img) {
         u8* tex = hostp(0x80000000u | img);
         for (u32 i = 0; i < 64 * 64; i++) {
-            const u32 tile = i / 32, bx = tile % 8, x = bx * 8 + i % 8;
-            tex[i] = x < 32 ? 0x0F : 0x00;
+            const u32 tile = i / 32, bx = tile % 8, x = bx * 8 + i % 8, y = (tile / 8) * 4 + (i % 32) / 8;
+            tex[i] = sPattern == 3   ? 0x0F
+                     : sPattern == 2 ? (((x / 8 + y / 8) & 1) ? 0x00 : 0x0F)
+                                     : (x < 32 ? 0x0F : 0x00);
         }
     }
     // SDK: GXSetTevIndirect(stage, ind, ITF_8, signed ? ITB_STU : NONE, mtx, replace ? ITW_0 : OFF (s,t), 0, 0, 0)

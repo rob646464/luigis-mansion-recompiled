@@ -465,7 +465,7 @@ configured/all-off every s seconds and log fps per phase, for A/B screenshots of
 | Fog | only `GX_FOG_NONE` seen; range adjust enabled (center 0), `GXInitFogAdjTable` once | range factor from a guessed NDC formula (much weaker than the table) | **Fixed model**: LUT built from the table (entry i = 256x factor at 32(i+1) EFB px from center, interpolated, 1.0 at center, last entry beyond), in EFB pixels at any resolution. Not visible in tested scenes (fog off) |
 | Texture filtering | min LINEAR/NEAR, edge LOD, no mips | hw min-filter decode had NEAR_MIP_LIN/LIN_MIP_NEAR swapped | **Fixed** decode table (raw-BP texture setups). LOD bias/edge LOD fine |
 | Lighting | spot (clamp diffuse), specular (shininess form), dist-attn fns, SRTG from COLOR0 | per-vertex, same formulas | **Reviewed, no change** (SRTG lit-color fix is in 0008). Open: Aurora normalizes transformed normals; hardware may not |
-| Indirect | Only the Mario painting at the Secret Altar (`fn_8005FDD4`, event 6) and an invisible copy of it in event 5; J3D materials on the disc have no indirect stages | float offsets | **Fixed** (patch 0014, see "Indirect effects"): integer offsets (s1.10 x s8 >> 3, scale shift, 1/128-texel fixed-point coordinates) in integer TEV mode; ITF_5/4/3 low-bit offsets and positive-modulo wraps always. Offsets are in logical texels, so they scale with resolution |
+| Indirect | Only the Mario painting at the Secret Altar (`fn_8005FDD4`, event 6) and an invisible copy of it in event 5; J3D materials on the disc have no indirect stages | float offsets | **Fixed** (patch 0014, see "Indirect effects"): integer offsets (s1.10 x s8 >> 3, scale shift, 1/128-texel fixed-point coordinates) in integer TEV mode; ITF_5/4/3 low-bit offsets and positive-modulo wraps always. Offsets are in logical texels, so they scale with resolution. The painting's noise coordinate (texcoord 1, beyond `numTexGens`) reads texcoord 0 in its own texel units (patch 0253, issue #39) |
 | Lines/points | width 6 (1 px), viewport jitter field=1 only | width/6, perpendicular expansion | No change needed for LM (hardware widens along x/y; noted) |
 | Logic ops, dst alpha | no logic op (`LM_GX_AUDIT` boot to foyer: blend modes NONE/BLEND only; logic-mode calls log their guest call chain); dst alpha used | only CLEAR/COPY/NOOP, any other logic op was a fatal error | **Robustness** (patch 0026, from SMS 0140): all 16 ops; exact where a blend can express them (CLEAR, COPY, NOOP, SET, INV, INVCOPY via a white/inverted shader source in the free high bits of `ShaderConfig::fogType`, so existing pipeline configs and the shipped precache list stay valid), mask-exact for AND/OR/REVAND/INVAND/NOR/INVOR, XOR/EQUIV/REVOR/NAND approximated |
 
@@ -793,20 +793,55 @@ Candidates and what they predict:
 | generated from its texgen registers as if counted (TEX1 here, 0..1 over the quad) | 64 x 64 noise cells over the painting: matches |
 | a copy of texcoord 0 (s 0.1..0.9) | 51 x 64 cells: also close; the capture is too soft to separate it from the previous rule |
 
-Patch 0015 implements the third rule (`GX_AURORA_TEXGEN_BEYOND_GENERATE`, the default): a
-coordinate a TEV stage samples, or an indirect stage reads, at or beyond `numTexGens` is generated
-from its texgen registers when they are a matrix texgen whose source the vertex provides (TEX0-7,
-POS, NRM); anything else keeps (0,0). It changes only draws that read such a coordinate:
-`LM_TEXGEN_LOG=1` (host side) and Aurora's one-time "texcoord N read beyond numTexGens" log found
-exactly the painting's two draws (texcoord 1, numTexGens 1, source TEX1) through boot, title, file
-select, foyer, nursery with the vacuum and GBH screens, and the Secret Altar; two identical nursery
-runs with the old and new rule differ no more than two runs with the same rule. The magnitude
-then follows from the game's own data with no tuning: the 0.01 matrix x 2 gives 0..-5 texels of the
-128x128 copy (both axes, so the smear is diagonal), and the noise texture and copy are sampled the
-way the game set them up (noise point-sampled, 64x64 repeat; copy bilinear, clamp). At 4x the copy
-is rendered at 512x512 and the offsets stay in its 128-texel units, so the picture is the same,
-only sharper (image 7). `LM_TEXGEN_BEYOND=0|1|2` switches between (0,0), the default and
-texcoord 0 for comparison (image 8).
+Patch 0015 implemented the third rule (`GX_AURORA_TEXGEN_BEYOND_GENERATE`): a coordinate a TEV
+stage samples, or an indirect stage reads, at or beyond `numTexGens` is generated from its texgen
+registers when they are a matrix texgen whose source the vertex provides (TEX0-7, POS, NRM). It
+changes only draws that read such a coordinate: `LM_TEXGEN_LOG=1` (host side) and Aurora's one-time
+"texcoord N read beyond numTexGens" log found exactly the painting's two draws (texcoord 1,
+numTexGens 1, source TEX1) through boot, title, file select, foyer, nursery with the vacuum and GBH
+screens, and the Secret Altar. The magnitude follows from the game's own data with no tuning: the
+0.01 matrix x 2 gives 0..-5 texels of the 128x128 copy (both axes, so the smear is diagonal), noise
+point-sampled with 64x64 repeat, copy bilinear with clamp.
+
+**Issue #39: the grain was too coarse; texcoord 0 is read instead (Aurora patch 0253).** With
+patch 0015 Mario broke up into square blocks (3x4 EFB pixels per noise cell at 1x, 15-20 px at 4K),
+where the reporter's 640x480 capture shows a grain of 1-2 pixels. Ground truth from Dolphin
+(scratch user dir, the US disc booted with a DTM input movie and a Gecko code `044D872C 00000009`
+that sets the mansion appear point to 9, so a new game arrives at the Secret Altar and King Boo's
+talk starts; native and 5x IR frame dumps). Gecko codes then replaced the game's data to measure
+the mapping instead of judging noise by eye:
+
+- `044D86C0 3DA3D70A` sets the matrix entry `r13+0x760` to 0.08 (8x the offsets, like
+  `LM_IND_EXP=3`);
+- serial writes (`08` codes) fill the noise texture at `0x803CFD40` with a checkerboard of 8x8-texel
+  squares (intensity 15 / 0), and a second run with all 15 (no offset): the difference of the two
+  frames is a clean mask of which noise texel every screen pixel reads.
+
+In Dolphin the squares are square on screen, 12.8 across the painting and 16 down: the noise is
+addressed by texcoord 0 in **its own** texel units (s 0.1..0.9 x 128 = 102 texels across, t 0..1 x
+128 = 128 down, then the 64-texel repeat). The port drew 8 x 8 squares (TEX1 0..1 x 64). Dolphin's
+shader generator substitutes texcoord 0 for any coordinate index at or beyond `numTexGens`, with a
+note naming this painting (its bug 11462); the reporter's capture has the same 2-pixel grain. The
+earlier "texcoord 0" candidate in the table above was evaluated with the noise texture's 64-texel
+scale (51 x 64 cells); with texcoord 0's own 128-texel scale it is the rule that matches.
+
+Patch 0253 makes that the default (`GX_AURORA_TEXGEN_BEYOND_TEXCOORD0`, value 2, now meaning "the
+stage reads texcoord 0"): in `populate_pipeline_config` the coordinate index of an indirect stage,
+and of a TEV stage that samples or uses its coordinate as an indirect base, is replaced by 0 when it
+is at or beyond `numTexGens` (and `numTexGens` > 0), so every scale in the shader (the SU size of
+texcoord 0, 128) is texcoord 0's. The port's checkerboard mask (`LM_IND_PATTERN=2` against `=3`)
+then lies on Dolphin's square for square, same phase (image 9). No cost: the shader is the same
+size, so no toggle. At higher internal resolution the copy is rendered larger while the offsets and
+the noise grid stay in the copy's 128-texel units (one noise cell per copy texel, about 2 EFB pixels
+at 1x), so the grain has the same size relative to the painting at 1x and 4K, only sharper, as in
+Dolphin at 5x IR (images 10, 11).
+
+The rule only applies to draws that read a coordinate beyond the count: the same Aurora log line
+("texcoord 1 read beyond numTexGens 1: texcoord 0 read instead") appears only at the Secret Altar,
+and Original 30 frame dumps of boot -> foyer -> ballroom (poltergust, vacuum) are byte-identical with
+the old rule (`LM_TEXGEN_BEYOND=1`). `LM_TEXGEN_BEYOND=0|1|2` switches between (0,0), the 0015 rule
+and the default for comparison. The painting's two new pipeline configs were merged into
+`data/pipelines.bin` (4387 -> 4389), so the scene does not miss the precache.
 
 ### Hardware semantics vs Aurora (patch 0014)
 
@@ -819,7 +854,7 @@ texcoord 0 for comparison (image 8).
 | Wrap 16..256 | masks the fixed-point coordinate (positive modulo) | WGSL `%` (negative stays negative) | `x - m floor(x/m)` |
 | Units | texels of the sampled texture | texels of the game's texture object (`GXTexObj` size, not the upscaled copy) | unchanged: offsets keep their size at any internal resolution and aspect |
 | Indirect texel | 8-bit components (.abg = s,t,u) | rounded in integer mode (0010) | unchanged |
-| Texcoord beyond numTexGens | not documented; the console capture shows it varying (see above) | (0,0) (patch 0001) | generated from its texgen registers (patch 0015) |
+| Texcoord beyond numTexGens | not documented; the console capture and Dolphin read texcoord 0 in its own texel units (see above) | (0,0) (patch 0001), then generated from its texgen registers (0015) | texcoord 0 (patch 0253) |
 
 Not changed (LM never uses them): `indLOD` (LOD from the unmodified coordinates), add-previous after
 a direct stage (Aurora does not carry a direct stage's coordinate into `t_TexCoord`), wrap/add-prev on
@@ -861,6 +896,14 @@ Images in `build/indirect_fx/` (not in git):
    `cap_1x.png`, `cap_4x.png`). Images 1, 2 and 4 predate patch 0015 (painting without scatter).
 8. `8_console_vs_rules_zero_generate_tc0_generate4x.png`: console, then `LM_TEXGEN_BEYOND` 0, 1,
    2 and 1 at 4x (native frame dumps, same frame).
+9. `9_checker_mask_port_vs_dolphin.png` (issue #39): which noise texel each pixel reads, 8x
+   offsets and an 8x8-texel checkerboard noise (`LM_IND_EXP=3 LM_IND_PATTERN=2` minus `=3`; Dolphin
+   the same through Gecko codes): port red, Dolphin green, both yellow. Patch 0253.
+10. `10_issue39_1x_reference_before_after_dolphin.png`: the reporter's capture, the port at 1x
+    before (0015 rule) and after (0253), Dolphin at 1x (King Boo's talk; the capture is a closer
+    view, so its cells are larger on screen).
+11. `11_issue39_4k_before_after_dolphin.png`: 3840x2160, full-resolution windows of the port
+    before/after and Dolphin at 5x IR (frame dump fitted to 2160 lines).
 
 ### Test aids
 
@@ -869,11 +912,13 @@ Images in `build/indirect_fx/` (not in git):
   texgen matrix, indirect matrices, `numTexGens`, RGB5A3 texel classes), printed when a frame's set
   changes. Combine with `AURORA_GX_AUDIT=1` for state from display lists.
 - `LM_IND_OFF=1` (indirect never enabled), `LM_IND_EXP=<n>` (matrix exponent + n),
-  `LM_IND_PATTERN=1` (left half of the indirect texture intensity 15, right half 0),
-  `LM_TEXGEN_BEYOND=0|1|2` (texcoords beyond numTexGens: (0,0) / generated (default) /
-  texcoord 0), `LM_TEXGEN_LOG=1` (each draw that reads a texcoord beyond numTexGens, once).
-- Reaching the effects: event 6 `LM_DEV_WARPS=2:9@2800` with `[debug] warp_skip_events=0` in
-  settings.ini; event 5 `LM_TELEPORT=-1648.7,550,-4889,200` from the foyer of a new game.
+  `LM_IND_PATTERN=1` (left half of the indirect texture intensity 15, right half 0), `=2` (8x8-texel
+  checkerboard 15/0), `=3` (all 15: subtract from `=2` for a mask of the noise texel each pixel reads),
+  `LM_TEXGEN_BEYOND=0|1|2` (texcoords beyond numTexGens: (0,0) / generated (patch 0015) /
+  texcoord 0 (default, 0253)), `LM_TEXGEN_LOG=1` (each draw that reads a texcoord beyond numTexGens, once).
+- Reaching the effects: event 6 `LM_START_APPEAR=9 LM_INPUT_CLOCK=frames --input "600:START*10,1000:A*60"`
+  (new game straight into King Boo's talk; "Mario painting for hours!" from frame ~2700), or
+  `LM_DEV_WARPS=2:9@2800` with `[debug] warp_skip_events=0` in settings.ini; event 5 `LM_TELEPORT=-1648.7,550,-4889,200` from the foyer of a new game.
 
 ## Shadows
 

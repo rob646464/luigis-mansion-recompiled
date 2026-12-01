@@ -1,0 +1,105 @@
+Texture coordinates read beyond GXSetNumTexGens: read texcoord 0 (issue #39).
+
+A TEV or indirect stage whose coordinate index is at or beyond numTexGens now reads texture
+coordinate 0, scaled by texcoord 0's own size registers (GX_AURORA_TEXGEN_BEYOND_TEXCOORD0, the new
+default). Luigi's Mansion's Mario painting (indirect stage on texcoord 1 with numTexGens 1) gets
+the fine noise grain of the console and Dolphin instead of patch 0015's coarse 64x64 grid.
+Mode 1 (patch 0015's rule) and 0 ((0,0)) stay selectable. Only draws that read such a coordinate
+change. Numbered above 0252 (other branches add 0239-0252); renumber if needed.
+
+--- a/include/dolphin/gx/GXAurora.h
++++ b/include/dolphin/gx/GXAurora.h
+@@ -228,8 +228,10 @@
+ 
+ /**
+  * What a TEV or indirect stage reads from a texture coordinate at or beyond GXSetNumTexGens:
+- * 0 = (0, 0); 1 (default) = the coordinate its texgen registers describe, as if it were counted;
+- * 2 = texture coordinate 0.
++ * 0 = (0, 0); 1 = the coordinate its texgen registers describe, as if it were counted;
++ * 2 (default) = texture coordinate 0 as the rasterizer delivers it, in texel units of texcoord 0's
++ * own size registers (the stage reads texcoord 0 instead: the console's look of the Luigi's
++ * Mansion Mario painting, also what Dolphin does).
+  */
+ #define GX_AURORA_TEXGEN_BEYOND_ZERO 0
+ #define GX_AURORA_TEXGEN_BEYOND_GENERATE 1
+--- a/lib/gx/gx.cpp
++++ b/lib/gx/gx.cpp
+@@ -34,7 +34,7 @@
+ GXState g_gxState{};
+ std::atomic<u32> g_accuracyFlags{GX_AURORA_ACCURACY_INT_TEV | GX_AURORA_ACCURACY_EFB_DEPTH};
+ u8 g_drawEfbBlend6 = 0;
+-std::atomic<u32> g_texGenBeyondCount{GX_AURORA_TEXGEN_BEYOND_GENERATE};
++std::atomic<u32> g_texGenBeyondCount{GX_AURORA_TEXGEN_BEYOND_TEXCOORD0};
+ wgpu::BindGroup g_emptyTextureBindGroup;
+ 
+ namespace {
+@@ -577,16 +577,16 @@
+     config.shaderConfig.tcgs[i] = g_gxState.tcgs[i];
+   }
+   // Texture coordinates read by a TEV or indirect stage at or beyond numTexGens (only these: every
+-  // other draw's config is unchanged). Default: generated from their texgen registers.
++  // other draw's config is unchanged). Default: the stage reads texture coordinate 0 instead, with
++  // texcoord 0's own size registers (texel units), as on the console (the Luigi's Mansion Mario
++  // painting's grain) and in Dolphin. Mode 1 generates them from their texgen registers instead.
+   if (const u32 beyond = g_texGenBeyondCount.load(std::memory_order_relaxed);
+       beyond != GX_AURORA_TEXGEN_BEYOND_ZERO && g_gxState.numTexGens < MaxTexCoord) {
+     const auto fill = [&](u32 coord) {
+       if (coord < g_gxState.numTexGens || coord >= MaxTexCoord) {
+         return;
+       }
+-      const auto& tcg = beyond == GX_AURORA_TEXGEN_BEYOND_TEXCOORD0 && g_gxState.numTexGens > 0
+-                            ? g_gxState.tcgs[0]
+-                            : g_gxState.tcgs[coord];
++      const auto& tcg = g_gxState.tcgs[coord];
+       // Only matrix texgens whose source the vertex provides (otherwise keep (0, 0)).
+       const bool srcOk = tcg.src == GX_TG_POS ||
+                          (tcg.src >= GX_TG_TEX0 && tcg.src <= GX_TG_TEX7 &&
+@@ -603,6 +603,21 @@
+         }
+       }
+     };
++    // Mode 2: the stage's coordinate index becomes 0 (needs a counted texcoord 0).
++    const bool toTexCoord0 = beyond == GX_AURORA_TEXGEN_BEYOND_TEXCOORD0 && g_gxState.numTexGens > 0;
++    const auto remap = [&](GXTexCoordID& id) {
++      const u32 coord = underlying(id);
++      if (coord < g_gxState.numTexGens || coord >= MaxTexCoord) {
++        return;
++      }
++      static u32 sLogged = 0; // bit per (numTexGens, coord)
++      const u32 bit = 1u << ((g_gxState.numTexGens * 8 + coord) & 31);
++      if (!(sLogged & bit)) {
++        sLogged |= bit;
++        Log.info("texcoord {} read beyond numTexGens {}: texcoord 0 read instead", coord, g_gxState.numTexGens);
++      }
++      id = GX_TEXCOORD0;
++    };
+     const auto samples = [](const TevStage& st) {
+       const auto& c = st.colorPass;
+       const auto& a = st.alphaPass;
+@@ -612,12 +627,24 @@
+     };
+     for (u8 i = 0; i < g_gxState.numTevStages; ++i) {
+       const auto& st = g_gxState.tevStages[i];
+-      if (st.texCoordId != GX_TEXCOORD_NULL && st.texMapId != GX_TEXMAP_NULL && samples(st)) {
++      if (st.texCoordId == GX_TEXCOORD_NULL || st.texMapId == GX_TEXMAP_NULL) {
++        continue;
++      }
++      // The stage's coordinate is read when it samples, or as the base of an indirect coordinate.
++      const bool indirectBase = st.indTexMtxId != GX_ITM_OFF || st.indTexWrapS != GX_ITW_OFF ||
++                                st.indTexWrapT != GX_ITW_OFF || st.indTexAddPrev;
++      if (toTexCoord0 && (samples(st) || indirectBase)) {
++        remap(config.shaderConfig.tevStages[i].texCoordId);
++      } else if (!toTexCoord0 && samples(st)) {
+         fill(st.texCoordId);
+       }
+     }
+     for (u8 i = 0; i < g_gxState.numIndStages; ++i) {
+-      fill(g_gxState.indStages[i].texCoordId);
++      if (toTexCoord0) {
++        remap(config.shaderConfig.indStages[i].texCoordId);
++      } else {
++        fill(g_gxState.indStages[i].texCoordId);
++      }
+     }
+   }
+   if (g_gxState.alphaCompare) {
