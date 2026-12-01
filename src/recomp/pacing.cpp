@@ -430,7 +430,9 @@ double median(const std::deque<double>& d) {
     return v[v.size() / 2];
 }
 
-// --- refresh hold (LM_PACING_KEEP_REFRESH=0 restores the even rate) ------------------------------
+// --- refresh hold (macOS default; LM_PACING_KEEP_REFRESH=1/0 forces it on/off) ----------------------
+// Off by default on Windows/Linux, where fixed-refresh pacing stays the even rate of 1.1.6 (user's
+// choice for 1.1.7); the hold was made for macOS displays.
 // On a fixed-refresh display a target at or above the refresh can only be shown at the refresh or at
 // half of it (60 or 30 on a 60 Hz panel), and the governor halves it even for a near miss (17.1 ms
 // against a 16.7 ms budget is 56.7 fps, divisor 2). The refresh is kept while the governor's limit
@@ -439,7 +441,15 @@ double median(const std::deque<double>& d) {
 // thresholds would alternate 60/30 once a second. A room at 19.5-20.2 ms (limit 1.20-1.25x) still
 // halves. A 30 minute playtest log at 1680x988: 22 slowdowns, 13 near misses (16.3-17.2 ms against
 // 16.7), 8 of the 11 windows that sat at 30 fps under the GPU budget, 180 s at half rate.
-const bool sKeepRefresh = [] { const char* v = std::getenv("LM_PACING_KEEP_REFRESH"); return !(v && *v == '0'); }();
+const bool sKeepRefresh = [] {
+    const char* v = std::getenv("LM_PACING_KEEP_REFRESH");
+    if (v && *v) return *v != '0';
+#if defined(__APPLE__)
+    return true;
+#else
+    return false;
+#endif
+}();
 constexpr double kKeepRefreshEnter = 1.15;
 constexpr double kKeepRefreshLeave = 1.20;
 bool sKeepHolding = false;  // the refresh is being kept over a slowdown
