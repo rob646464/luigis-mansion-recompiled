@@ -154,4 +154,27 @@ __attribute__((visibility("hidden"), used)) float hypotf(float x, float y) {
     return (float)__builtin_sqrt(dx * dx + dy * dy);
 }
 
+/* glibc 2.43 (Ubuntu 26.04) gave nine float math functions a new symbol version (GLIBC_2.43;
+ * the 2.2.5 versions stay, with the old errno wrapper). Built there, every reference in the
+ * executable and the static libraries binds to the new version. The link wraps them
+ * (-Wl,--wrap=<name>, CMakeLists.txt): every reference becomes __wrap_<name>, which calls the
+ * GLIBC_2.2.5 version by an explicitly versioned import. Hidden, and the plain names are never
+ * defined here, so nothing is re-exported (see hypotf above). Same results; the old versions
+ * differ only in how errno/matherr report domain errors, which nothing here checks. */
+#define LM_OLD_MATH1(name)                                                         \
+    float lm_old_##name(float) __asm__(#name "@GLIBC_2.2.5");                      \
+    __attribute__((visibility("hidden"), used)) float __wrap_##name(float x) { return lm_old_##name(x); }
+#define LM_OLD_MATH2(name)                                                         \
+    float lm_old_##name(float, float) __asm__(#name "@GLIBC_2.2.5");               \
+    __attribute__((visibility("hidden"), used)) float __wrap_##name(float x, float y) { return lm_old_##name(x, y); }
+LM_OLD_MATH1(acosf)
+LM_OLD_MATH1(asinf)
+LM_OLD_MATH1(acoshf)
+LM_OLD_MATH1(atanhf)
+LM_OLD_MATH1(coshf)
+LM_OLD_MATH1(sinhf)
+LM_OLD_MATH1(log10f)
+LM_OLD_MATH2(atan2f)
+LM_OLD_MATH2(remainderf)
+
 #endif

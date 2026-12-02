@@ -27,6 +27,7 @@ env:
   # with LLVM_VERSION: gh api repos/llvm/llvm-project/releases/tags/llvmorg-<ver> --jq '.assets[]|.name+" "+.digest'
   LLVM_SHA256_LINUX_X64: efdd1dbd089b99bfcfcde7b8eb1236163f2e88df5a981cca4f783ec9cb5e0378
   LLVM_SHA256_MACOS_ARM64: 0f8b0db925ab54a63028d788e85b14abaa25492e9608819728c17f6786948da4
+  LLVM_SHA256_WINDOWS_X64: 1a3f2f998e230b5791cc4e2bfe11a1f7c07fe42c96ff44f227c9db0bedfaf091  # clang+llvm-<ver>-x86_64-pc-windows-msvc.tar.zst
   NINJA_VERSION: 1.13.0
 
 jobs:
@@ -42,9 +43,36 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756  # v1
         with:
           arch: x64
+      # The runner's own LLVM can lag behind its MSVC STL (14.52 needs Clang 22+: STL1000), so the
+      # official LLVM_VERSION release builds the port and is bundled, like on Linux and macOS.
+      - name: LLVM (cache)
+        id: llvm
+        uses: actions/cache@v4
+        with:
+          path: llvm-win
+          key: llvm-${{ env.LLVM_VERSION }}-windows-x64-${{ env.LLVM_SHA256_WINDOWS_X64 }}
+      - name: LLVM (download)
+        if: steps.llvm.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          n=clang+llvm-$LLVM_VERSION-x86_64-pc-windows-msvc
+          curl -fsSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM_VERSION/$n.tar.zst" -o llvm.tar.zst
+          echo "$LLVM_SHA256_WINDOWS_X64  llvm.tar.zst" | sha256sum -c -
+          mkdir -p llvm-win
+          # (no zstd tool on the Windows image: Python's zstandard decompresses, Git's tar extracts)
+          python -m pip install --quiet zstandard
+          python -c "import sys,zstandard; zstandard.ZstdDecompressor(max_window_size=2**31).copy_stream(open('llvm.tar.zst','rb'), open('llvm.tar','wb'))"
+          rm llvm.tar.zst
+          tar -xf llvm.tar -C llvm-win --strip-components=1 "$n/bin" "$n/lib/clang"
+          rm llvm.tar
+          ls llvm-win/bin | head -50
+      - name: LLVM (use)
+        shell: pwsh
+        run: |
+          "$PWD\llvm-win\bin" >> $env:GITHUB_PATH
+          & "$PWD\llvm-win\bin\clang-cl.exe" --version
       - name: Configure
-        # The runner's LLVM (official Windows build, self-contained) is bundled.
-        run: cmake --preset windows-clang "-DLM_LLVM_DIR=C:/Program Files/LLVM/bin"
+        run: cmake --preset windows-clang "-DLM_LLVM_DIR=${{ github.workspace }}/llvm-win/bin" "-DCMAKE_C_COMPILER=${{ github.workspace }}/llvm-win/bin/clang-cl.exe" "-DCMAKE_CXX_COMPILER=${{ github.workspace }}/llvm-win/bin/clang-cl.exe"
       - name: Build
         run: cmake --build build/windows-clang --target LuigisMansionRecomp
       - name: Package
