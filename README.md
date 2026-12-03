@@ -1,6 +1,6 @@
 # Luigi's Mansion Recompiled
 
-**Discord:** news, help and bug reports for all my projects: https://discord.gg/cM4chZtgh7
+**Discord:** news, help and bug reports for all my projects: https://discord.gg/fjvfqwpNtQ
 
 **No game data is included.** On first start the game asks for your own disc image (ISO, RVZ and or an extracted game folder) of the USA release (GLME01) and/or the European release (GLMP01). It is recommended to use both the USA and PAL versions of the game to experience every feature available in this port. Once the games are selected, it then builds the game for your PC with the bundled compiler, which takes about 20 to 60 seconds on a decent PC.
 
