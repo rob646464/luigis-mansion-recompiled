@@ -153,6 +153,12 @@ The team also offers Dolphin texture packs (remaining save screen and Game Boy H
 packs with the usual `GLME01` folder layout should load as a normal texture pack
 (docs/TEXTURE_PACKS.md; not tested).
 
+Checked in game with the PT-BR patch: the overlay and a disc image patched by hand show the same
+screens, and with the translation off the frames are byte-identical to 1.1.7. The patch itself leaves
+room names, the pause menu, the Game Boy Horror's item page and the mid-game save screen in English,
+and about eight lines are too wide for the message box, so their last letters are cut off (the
+accents do not change a line's width).
+
 ### What lives where (`%APPDATA%\Luigi's Mansion Recompiled`)
 
 Linux: the XDG config/data/cache folders of the same name (docs/LINUX.md). Portable mode (below):

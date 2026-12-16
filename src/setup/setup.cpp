@@ -348,6 +348,7 @@ bool run(const Options& opts, LaunchInfo& launch) {
         const std::string before = readText(recomp::translation::patchFile());
         if (before.empty() || before != readText(std::filesystem::path(std::u8string(opts.translation.begin(), opts.translation.end()))))
             translationError = recomp::translation::install(opts.translation);
+        if (!translationError.empty()) std::printf("[translation] patch refused: %s\n", translationError.c_str());
     }
     if (inst.translationName.empty()) {  // removed in the F1 menu (the game was still using it)
         std::error_code ec;
