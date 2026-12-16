@@ -1,4 +1,4 @@
-Luigi's Mansion Recompiled 1.1.5 - Linux x86_64
+Luigi's Mansion Recompiled 1.1.8 - Linux x86_64
 =============================================
 
 Discord: news, help and bug reports for all my projects: https://discord.gg/fjvfqwpNtQ

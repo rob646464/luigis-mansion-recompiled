@@ -1,4 +1,4 @@
-Luigi's Mansion Recompiled 1.1.5 - Windows x64
+Luigi's Mansion Recompiled 1.1.8 - Windows x64
 ============================================
 
 Discord: news, help and bug reports for all my projects: https://discord.gg/fjvfqwpNtQ
