@@ -155,9 +155,15 @@ packs with the usual `GLME01` folder layout should load as a normal texture pack
 
 Checked in game with the PT-BR patch: the overlay and a disc image patched by hand show the same
 screens, and with the translation off the frames are byte-identical to 1.1.7. The patch itself leaves
-room names, the pause menu, the Game Boy Horror's item page and the mid-game save screen in English,
-and about eight lines are too wide for the message box, so their last letters are cut off (the
-accents do not change a line's width).
+room names, the pause menu, the Game Boy Horror's item page and the mid-game save screen in English.
+
+**Lines wider than the box** (`src/recomp/translation_text.cpp`, only while a translation is loaded).
+The game never measures dialogue; what runs past the window is cut off, and 131 of the patch's 1195
+messages are wider than the box's inner edge (396 units from the first letter, 352 in E. Gadd's Game
+Boy Horror calls). A message of one line is split in two at a space (19 messages, such as GumBu's);
+otherwise only the line that is too long gets narrower letters, through the game's own `ESC FX[n]`
+code, measured on the whole line so it does not change while it is typed (21/27 of the normal width at
+the narrowest). The words are not changed. `LM_TEXT_FIT_LOG=1` lists the lines it changes.
 
 ### What lives where (`%APPDATA%\Luigi's Mansion Recompiled`)
 
