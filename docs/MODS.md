@@ -28,7 +28,7 @@ paths as on the disc, with or without `files/` in front (upper and lower case do
 My mod/
   mod.ini                                        optional
   files/Iwamoto/map2/room_02.arc                 a whole file of the disc
-  files/Event/event50.szp/message/message0.csv   one file inside an archive
+  files/Event/event50.szp/message/message50.csv  one file inside an archive
 ```
 
 - **Files inside archives** (`.szp`, `.arc`): name a folder after the archive and put only the changed
@@ -69,7 +69,8 @@ be your own work.
 
 This port does not run the program on the disc; it translates it into a program for your computer. A
 mod whose `main.dol` changes code is therefore compiled at the first start with it (about 20 seconds).
-It is accepted only if the changes stay inside the game's own functions. Refused, with a message:
+The list then marks it
+"experimental". It is accepted only if the changes stay inside the game's own functions. Refused, with a message:
 
 - changes to system functions (disc, sound, graphics, controllers), which this port replaces;
 - changes to functions this port's own features change or rely on, or that call those;

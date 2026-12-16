@@ -19,6 +19,7 @@
 #include <iterator>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <utility>
 #include <vector>
@@ -63,10 +64,11 @@ std::string sMessage;  // why the last picked file was refused
 bool sListChanged = true;  // sChoice and sConflicts must be worked out again
 std::string sChoice;
 std::vector<pm::Conflict> sConflicts;
+std::set<std::string> sCodeMods;  // ids of those known to change the game's code
 port::GameVersion sShownFor = port::GameVersion::USA;
 std::string sFailed;  // names of the mods switched off at this start
 
-const ImVec4 kRed(1.0f, 0.45f, 0.4f, 1), kYellow(1.0f, 0.75f, 0.4f, 1), kGreen(0.4f, 0.9f, 0.4f, 1);
+const ImVec4 kRed(1.0f, 0.45f, 0.4f, 1), kYellow(1.0f, 0.75f, 0.4f, 1);
 
 bool readAll(const std::filesystem::path& p, std::vector<u8>& out) {
     std::ifstream in(port::longPath(p), std::ios::binary);
@@ -148,6 +150,7 @@ void details(pm::Mod& m, port::GameVersion v, bool usable) {
     else if (!usable) ImGui::TextDisabled("For the %s version; %s is playing.", pm::gamesText(m.games).c_str(),
                                           v == port::GameVersion::USA ? "the USA version" : v == port::GameVersion::PAL ? "the European version" : "the Japanese version");
     if (!m.error.empty()) wrapped(kRed, "Switched off: " + m.error);
+    if (sCodeMods.count(m.id)) wrapped(kYellow, "Changes the game's code (experimental).");
     if (m.texturePack && m.problem.empty())
         wrapped(kYellow, "It also holds replacement textures: copy those into the texture pack folder (Visuals > Texture packs).");
     if (m.accentsOffered) {
@@ -254,12 +257,17 @@ void controls(port::GameVersion v) {
         sShownFor = v;
         sChoice = choice(v);
         sConflicts = pm::conflicts(mods, v);
+        sCodeMods.clear();
+        for (const auto& m : mods) {
+            const auto t = pm::touched(m, v);
+            if (std::find(t.begin(), t.end(), "code") != t.end()) sCodeMods.insert(m.id);
+        }
     }
     if (mods.size() > 1) ImGui::TextDisabled("Where two mods change the same thing, the upper one wins.");
     if (!sConflicts.empty()) {
         menu::openTreesForCheck();
         const std::string title = std::to_string(sConflicts.size()) + (sConflicts.size() == 1 ? " conflict" : " conflicts") + "###conflicts";
-        if (ImGui::TreeNode(title.c_str())) {
+        if (ImGui::TreeNodeEx(title.c_str(), sConflicts.size() <= 5 ? ImGuiTreeNodeFlags_DefaultOpen : 0)) {
             size_t shown = 0;
             for (const auto& c : sConflicts) {
                 if (++shown > 200) {

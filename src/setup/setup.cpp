@@ -551,7 +551,9 @@ bool run(const Options& opts, LaunchInfo& launch) {
         ImGui::SetNextWindowPos(vp->WorkPos);
         ImGui::SetNextWindowSize(vp->WorkSize);
         ImGui::Begin("##setup", nullptr,
-                     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                     // (a scrollbar when a long list of mods does not fit)
+                     ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
+                         ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                          ImGuiWindowFlags_NoBringToFrontOnFocus);
         // Menu size (ui_scale.cpp; setup's Auto: 600 lines = 100%), font rasterized at that size.
         const float scale = recomp::ui::scale();

@@ -281,6 +281,7 @@ void fromFiles(const Base& base, const Mod& mod, Layer& out, const std::atomic<b
 // What the mod changes, for the conflict list (port::mods::touched).
 void writeTouched(const Mod& mod, const Disc& disc, const Layer& l) {
     std::string text;
+    if (!l.functions.empty()) text += "code\n";
     for (const auto& [path, data] : l.whole) text += port::mods::lower(path.substr(1)) + "\n";
     for (const auto& [path, files] : l.inner)
         for (const auto& [name, data] : files) text += port::mods::lower(path.substr(1) + "/" + name) + "\n";

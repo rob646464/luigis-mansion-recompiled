@@ -572,6 +572,7 @@ std::vector<Conflict> conflicts(const std::vector<Mod>& mods, GameVersion v) {
     for (size_t i = 0; i < mods.size(); i++) {
         if (!mods[i].active(v)) continue;
         for (const std::string& t : touched(mods[i], v)) {
+            if (t == "code") continue;
             if (t.rfind("dol ", 0) == 0) {
                 char* end = nullptr;
                 const unsigned long a = std::strtoul(t.c_str() + 4, &end, 16);
@@ -590,10 +591,17 @@ std::vector<Conflict> conflicts(const std::vector<Mod>& mods, GameVersion v) {
     for (const auto& [path, who] : files) {
         std::vector<size_t> all = who;
         // A whole archive also replaces what mods below it changed inside.
+        const auto add = [&](const std::vector<size_t>& others) {
+            for (const size_t m : others)
+                if (m > who[0] && std::find(all.begin(), all.end(), m) == all.end()) all.push_back(m);
+        };
         const std::string inside = path + "/";
         for (auto it = files.lower_bound(inside); it != files.end() && it->first.compare(0, inside.size(), inside) == 0; ++it)
-            for (const size_t m : it->second)
-                if (m > who[0] && std::find(all.begin(), all.end(), m) == all.end()) all.push_back(m);
+            add(it->second);
+        // A file inside an archive also wins over the whole archive of a mod below it.
+        for (size_t slash = path.find('/'); slash != path.npos; slash = path.find('/', slash + 1))
+            if (const auto it = files.find(path.substr(0, slash)); it != files.end()) add(it->second);
+        std::sort(all.begin(), all.end());
         if (all.size() > 1) report(path, all);
     }
     // Overlapping changes of the main.dol, once per pair of mods.
