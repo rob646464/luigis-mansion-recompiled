@@ -17,7 +17,10 @@ namespace port::dol {
 enum class Version { Unknown, GLME01, GLMP01, GLMJ01 };
 
 // Identifies a main.dol image by SHA-1 (Unknown if it is not a supported retail build).
+// Also accepts the USA main.dol as changed by a known fan translation (text only, same code).
 Version identify(const uint8_t* dol, size_t size);
+// The fan translation whose main.dol this is ("Português (Brasil)"), or nullptr.
+const char* translatedDol(const uint8_t* dol, size_t size);
 std::array<uint8_t, 20> sha1(const uint8_t* data, size_t len);
 
 // Locates and validates the DOL of the currently opened disc. Must be called

@@ -4,11 +4,13 @@
 #include "port/crash_handler.h"
 #include "port/dol.h"
 #include "recomp/precache.h"
+#include "recomp/translation.h"
 #include "recomp/ui_scale.h"
 #include "setup/disc.h"
 #include "setup/disc_check.h"
 #include "setup/hm_overlay.h"
 #include "setup/module_builder.h"
+#include "setup/translation_build.h"
 
 #include <aurora/aurora.h>
 #include <aurora/event.h>
@@ -71,6 +73,7 @@ struct Job {
     std::string stage;
     float fraction = 0.0f;
     bool done = false, ok = false;
+    bool translationFailed = false;  // the fan translation is what failed: the game runs without it
     std::string error;
     std::atomic<bool> cancel{false};
     std::thread thread;
@@ -112,6 +115,23 @@ std::string versionsKey(const std::vector<const Disc*>& discs) {
 }
 std::filesystem::path versionsDir() { return port::hiddenMansionOverlayDir() / "versions"; }
 
+// Fan translation (recomp/translation.h): the patch, the USA disc and, for its Hidden Mansion
+// overlays, the other installed discs. "" without a patch.
+constexpr const char* kTranslationFormat = "translation-overlay 1";
+std::string translationKey(const std::vector<const Disc*>& discs) {
+    const std::string patch = readText(recomp::translation::patchFile());
+    if (patch.empty()) return {};
+    const auto p = port::dol::sha1(reinterpret_cast<const std::uint8_t*>(patch.data()), patch.size());
+    const std::string text = std::string(kTranslationFormat) + "\n" + kOverlayFormat + "\n" + versionsKey(discs) + "\n" +
+                             hex(p.data(), p.size()) + (port::install().translationAccents ? " accents" : "");
+    const auto d = port::dol::sha1(reinterpret_cast<const std::uint8_t*>(text.data()), text.size());
+    return hex(d.data(), d.size());
+}
+bool translationWanted(const Slot slots[kSlots], GameVersion base) {
+    const auto& inst = port::install();
+    return inst.translationOn && !inst.translationName.empty() && slots[0].valid && base == GameVersion::USA;
+}
+
 void validate(Slot& s, GameVersion expected) {
     s.valid = false;
     s.message.clear();
@@ -141,10 +161,11 @@ struct Plan {
     std::vector<GameVersion> modules;  // modules to (re)build
     bool overlay = false;               // PAL Hidden Mansion overlay to (re)build
     bool versions = false;              // per-version mansions overlay to (re)build (2+ discs)
-    bool empty() const { return modules.empty() && !overlay && !versions; }
+    bool translation = false;           // fan translation overlay to (re)build
+    bool empty() const { return modules.empty() && !overlay && !versions && !translation; }
 };
 
-Plan makePlan(const Slot slots[kSlots]) {
+Plan makePlan(const Slot slots[kSlots], GameVersion base) {
     Plan p;
     std::unique_ptr<Disc> discs[kSlots];
     for (int i = 0; i < kSlots; i++) {
@@ -163,6 +184,8 @@ Plan makePlan(const Slot slots[kSlots]) {
         if (d) have.push_back(d.get());
     // (The Hidden Mansion overlay build replaces the whole folder, versions/ included.)
     if (have.size() >= 2 && (p.overlay || readText(versionsDir() / "versions.key") != versionsKey(have))) p.versions = true;
+    // (load() also checks every file of the translation, and keeps it in memory for the game.)
+    if (discs[0] && translationWanted(slots, base)) p.translation = !recomp::translation::load(translationKey(have));
     return p;
 }
 
@@ -180,7 +203,7 @@ void startJob(Job& job, const Slot slots[kSlots], const Plan& plan) {
             job.error = e;
             job.done = true;
         };
-        const float steps = float(plan.modules.size() + (plan.overlay ? 1 : 0) + (plan.versions ? 1 : 0));
+        const float steps = float(plan.modules.size() + (plan.overlay ? 1 : 0) + (plan.versions ? 1 : 0) + (plan.translation ? 1 : 0));
         float step = 0.0f;
         for (GameVersion v : plan.modules) {
             const int i = int(v);
@@ -220,6 +243,37 @@ void startJob(Job& job, const Slot slots[kSlots], const Plan& plan) {
             std::string err;
             if (!buildVersionsOverlay(list, versionsDir(), err)) return fail(err);
             std::ofstream(port::longPath(versionsDir() / "versions.key"), std::ios::binary) << versionsKey(list);
+            step += 1.0f;
+        }
+        if (plan.translation) {
+            const std::string stage = "Preparing the fan translation";
+            set(stage, step / steps);
+            const auto failTranslation = [&](const std::string& e) {
+                job.translationFailed = !job.cancel;
+                fail(e);
+            };
+            std::unique_ptr<Disc> discs[kSlots];
+            std::vector<const Disc*> list;
+            std::string err;
+            for (int i = 0; i < kSlots; i++) {
+                if (paths[i].empty()) continue;
+                discs[i] = std::make_unique<Disc>();
+                if (!discs[i]->open(paths[i], err)) return fail(err);
+                list.push_back(discs[i].get());
+            }
+            const std::string key = translationKey(list);
+            const auto dir = recomp::translation::overlayDir();
+            if (!buildTranslation(*discs[0], dir, job.cancel, [&](float f) { set(stage, (step + 0.9f * f) / steps); }, err))
+                return failTranslation(err);
+            // The Hidden Mansion overlays again, from the translated USA disc (its files win over
+            // the translation's: hle_dvd.cpp).
+            const auto hm = dir / "hidden_mansion";
+            if (discs[1] && !buildHiddenMansionOverlay(*discs[0], *discs[1], hm, err)) return failTranslation(err);
+            if (list.size() >= 2 && !buildVersionsOverlay(list, hm / "versions", err)) return failTranslation(err);
+            const std::string manifest = readText(dir / "manifest.txt");
+            const auto d = port::dol::sha1(reinterpret_cast<const std::uint8_t*>(manifest.data()), manifest.size());
+            std::ofstream(port::longPath(dir / "overlay.key"), std::ios::binary) << key << "\n" << hex(d.data(), d.size()) << "\n";
+            if (!recomp::translation::load(key)) return failTranslation("The translated files could not be written to the data folder.");
         }
         std::lock_guard lk(job.m);
         job.stage = "Done";
@@ -289,8 +343,20 @@ bool run(const Options& opts, LaunchInfo& launch) {
     };
     chooseBase();
 
+    std::string translationError;
+    if (!opts.translation.empty()) {
+        const std::string before = readText(recomp::translation::patchFile());
+        if (before.empty() || before != readText(std::filesystem::path(std::u8string(opts.translation.begin(), opts.translation.end()))))
+            translationError = recomp::translation::install(opts.translation);
+        if (!translationError.empty()) std::printf("[translation] patch refused: %s\n", translationError.c_str());
+    }
+    if (inst.translationName.empty()) {  // removed in the F1 menu (the game was still using it)
+        std::error_code ec;
+        std::filesystem::remove_all(port::longPath(recomp::translation::overlayDir()), ec);
+    }
+
     // Nothing to ask: the configured discs are all readable and the base is available.
-    bool showUi = opts.forceUi || opts.autoStart || !anyValid();
+    bool showUi = opts.forceUi || opts.autoStart || !anyValid() || !translationError.empty();
     for (const Slot& s : slots) showUi |= !s.path.empty() && !s.valid;
     Screen screen = Screen::Pick;
     std::unique_ptr<Job> job;
@@ -310,7 +376,8 @@ bool run(const Options& opts, LaunchInfo& launch) {
         inst.jpnDisc = slots[2].valid ? slots[2].path : "";
         inst.base = base;
         port::saveInstall();
-        plan = makePlan(slots);
+        translationError.clear();
+        plan = makePlan(slots, base);
         job = std::make_unique<Job>();
         if (!plan.empty()) startJob(*job, slots, plan);
         else job->done = job->ok = true;
@@ -393,7 +460,16 @@ bool run(const Options& opts, LaunchInfo& launch) {
         if (job && screen == Screen::Working && framesDrawn > 0) {
             std::lock_guard lk(job->m);
             if (job->done) {
-                if (!job->ok) screen = Screen::Failed;
+                if (!job->ok) {
+                    screen = Screen::Failed;
+                    if (job->translationFailed && inst.translationOn) {
+                        // The game itself is fine: the next start plays it in English.
+                        inst.translationOn = false;
+                        port::saveInstall();
+                        translationError = job->error;
+                        std::printf("[translation] %s\n", job->error.c_str());
+                    }
+                }
                 // Setup was visible (first run, disc change, rebuild after an update): also finish
                 // compiling the shaders here, so the first game session runs as smoothly as later
                 // ones. Later launches compile whatever is missing in the background (precache.h).
@@ -505,6 +581,11 @@ bool run(const Options& opts, LaunchInfo& launch) {
                 ImGui::TextDisabled("Every installed version is prepared; you can switch later in the F1 menu (Game tab).");
             }
             ImGui::Dummy(ImVec2(0, 8 * scale));
+            recomp::translation::setupSection(!slots[0].valid             ? "Needs the USA disc."
+                                              : base != GameVersion::USA ? "Only for the USA version; another version is chosen."
+                                                                         : nullptr,
+                                              translationError);
+            ImGui::Dummy(ImVec2(0, 8 * scale));
             ImGui::BeginDisabled(!anyValid() || check || pendingCheck() >= 0);
             if (ImGui::Button(started ? "Continue" : warned() ? "Play anyway" : "Install and play")) begin();
             ImGui::EndDisabled();
@@ -546,8 +627,11 @@ bool run(const Options& opts, LaunchInfo& launch) {
                     screen = Screen::Pick;
                 }
             } else {
-                ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1), "Setup failed");
+                ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1), "%s",
+                                   translationError.empty() ? "Setup failed" : "Fan translation not installed");
                 ImGui::TextWrapped("%s", error.c_str());
+                if (!translationError.empty())
+                    ImGui::TextWrapped("The translation was switched off; the game can be played in English.");
                 ImGui::Dummy(ImVec2(0, 8 * scale));
                 if (ImGui::Button("Back")) {
                     job.reset();
@@ -572,6 +656,7 @@ bool run(const Options& opts, LaunchInfo& launch) {
                           std::filesystem::exists(port::longPath(port::hiddenMansionOverlayDir() / "manifest.txt")) &&
                           std::filesystem::exists(port::longPath(port::hiddenMansionOverlayDir() / "usa" / "manifest.txt"));
     inst.running = base;
+    inst.translationActive = translationWanted(slots, base);  // (loaded: makePlan or the job)
     launch.version = base;
     launch.disc = slots[int(base)].path;
     launch.module = modulePath(base);

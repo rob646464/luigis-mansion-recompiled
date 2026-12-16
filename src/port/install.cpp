@@ -714,6 +714,10 @@ std::filesystem::path envPath(const char* name) {
 }
 
 std::filesystem::path hiddenMansionOverlayDir() { return dataDir() / "hidden_mansion"; }
+std::filesystem::path translationDir() { return dataDir() / "translation"; }
+std::filesystem::path activeHiddenMansionOverlayDir() {
+    return sInstall.translationActive ? translationDir() / "overlay" / "hidden_mansion" : hiddenMansionOverlayDir();
+}
 
 std::filesystem::path longPath(const std::filesystem::path& p) {
 #ifdef _WIN32
@@ -850,6 +854,9 @@ void loadInstall() {
         else if (key == "us_disc_rel") usRel = value;
         else if (key == "pal_disc_rel") palRel = value;
         else if (key == "jpn_disc_rel") jpnRel = value;
+        else if (key == "translation") sInstall.translationName = value;
+        else if (key == "translation_on") sInstall.translationOn = value == "1";
+        else if (key == "translation_accents") sInstall.translationAccents = value != "0";
         else if (key == "base")
             sInstall.base = value == "PAL" ? GameVersion::PAL : value == "JPN" ? GameVersion::JPN : GameVersion::USA;
     }
@@ -869,6 +876,9 @@ void saveInstall() {
     out << "jpn_disc=" << sInstall.jpnDisc << '\n';
     if (portable) out << "jpn_disc_rel=" << relToExe(sInstall.jpnDisc) << '\n';
     out << "base=" << versionName(sInstall.base) << '\n';
+    if (!sInstall.translationName.empty())
+        out << "translation=" << sInstall.translationName << "\ntranslation_on=" << int(sInstall.translationOn)
+            << "\ntranslation_accents=" << int(sInstall.translationAccents) << '\n';
 }
 
 void setLaunchArgs(int argc, char** argv) { sArgs.assign(argv, argv + argc); }

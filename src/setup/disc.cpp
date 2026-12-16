@@ -60,7 +60,24 @@ std::string Disc::dolSha1() const {
     return hex(d.data(), d.size());
 }
 
+std::uint64_t Disc::imageSize() const { return nod_disc_size(disc_); }
+
+bool Disc::readImage(std::uint64_t off, std::uint8_t* dst, size_t len) const {
+    if (nod_seek(disc_, std::int64_t(off), 0) != std::int64_t(off)) return false;
+    while (len) {
+        const int64_t n = nod_read(disc_, dst, len);
+        if (n <= 0) return false;
+        dst += n;
+        len -= size_t(n);
+    }
+    return true;
+}
+
 bool Disc::readFile(const char* path, std::vector<std::uint8_t>& out) const {
+    if (const auto it = overrides_.find(path); it != overrides_.end()) {
+        out = it->second;
+        return true;
+    }
     NodNodeKind kind{};
     uint32_t length = 0;
     const uint32_t index = nod_partition_find_file(part_, path, &kind, &length);

@@ -21,6 +21,7 @@
 #include "recomp/silly.h"
 #include "recomp/skip.h"
 #include "recomp/texture_packs.h"
+#include "recomp/translation.h"
 #include "recomp/ui_scale.h"
 #include "recomp/unused2.h"
 
@@ -828,6 +829,7 @@ void gameTab() {
         ImGui::SetItemTooltip("Restarts into the setup screen to add a USA, European or Japanese disc image or replace one\n"
                               "(unsaved game progress is lost).");
     }
+    recomp::translation::menuSection();
     ImGui::Separator();
     auto& e = port::settings().enhancements;
     {

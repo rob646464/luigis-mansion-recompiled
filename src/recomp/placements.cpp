@@ -157,86 +157,6 @@ bool pathStart(rarc::Archive& a, const std::string& name, float* xyz) {
     return true;
 }
 
-// ---- Yay0 compression (LZ77, 4 KiB window, matches 3..273 bytes, greedy with hash chains) --
-Bytes yay0Compress(const Bytes& src) {
-    const size_t n = src.size();
-    std::vector<u32> masks;
-    std::vector<u16> links;
-    Bytes chunks;
-    u32 mask = 0;
-    int bit = 31;
-    auto flushBit = [&](bool literal) {
-        if (literal) mask |= 1u << bit;
-        if (--bit < 0) {
-            masks.push_back(mask);
-            mask = 0;
-            bit = 31;
-        }
-    };
-    constexpr size_t kHash = 1 << 15;
-    std::vector<s32> head(kHash, -1), prev(n, -1);
-    auto hash3 = [&](size_t i) { return ((u32(src[i]) << 10) ^ (u32(src[i + 1]) << 5) ^ src[i + 2]) & (kHash - 1); };
-    auto insert = [&](size_t i) {
-        if (i + 2 >= n) return;
-        const u32 h = hash3(i);
-        prev[i] = head[h];
-        head[h] = s32(i);
-    };
-    size_t i = 0;
-    while (i < n) {
-        size_t bestLen = 0, bestDist = 0;
-        if (i + 2 < n) {
-            int chain = 0;
-            for (s32 j = head[hash3(i)]; j >= 0 && chain < 96; j = prev[size_t(j)], chain++) {
-                const size_t dist = i - size_t(j);
-                if (dist > 0x1000) break;
-                size_t l = 0;
-                const size_t maxLen = std::min<size_t>(0x111, n - i);
-                while (l < maxLen && src[size_t(j) + l] == src[i + l]) l++;
-                if (l > bestLen) {
-                    bestLen = l, bestDist = dist;
-                    if (l == maxLen) break;
-                }
-            }
-        }
-        if (bestLen >= 3) {
-            flushBit(false);
-            if (bestLen >= 0x12) {
-                links.push_back(u16(bestDist - 1));
-                chunks.push_back(u8(bestLen - 0x12));
-            } else {
-                links.push_back(u16(((bestLen - 2) << 12) | (bestDist - 1)));
-            }
-            for (size_t k = 0; k < bestLen; k++) insert(i + k);
-            i += bestLen;
-        } else {
-            flushBit(true);
-            chunks.push_back(src[i]);
-            insert(i);
-            i++;
-        }
-    }
-    if (bit != 31) masks.push_back(mask);
-    Bytes out(16);
-    std::memcpy(&out[0], "Yay0", 4);
-    put32(&out[4], u32(n));
-    for (u32 m : masks) {
-        out.resize(out.size() + 4);
-        put32(&out[out.size() - 4], m);
-    }
-    const u32 linkOff = u32(out.size());
-    for (u16 l : links) {
-        out.push_back(u8(l >> 8));
-        out.push_back(u8(l));
-    }
-    const u32 chunkOff = u32(out.size());
-    out.insert(out.end(), chunks.begin(), chunks.end());
-    while (out.size() % 32) out.push_back(0);
-    put32(&out[8], linkOff);
-    put32(&out[12], chunkOff);
-    return out;
-}
-
 struct Placement {
     const char* table;      // jmp table
     const char* templName;  // retail row to copy (by name)
@@ -387,7 +307,7 @@ Bytes buildMapArchive2() {
         });
     }
     const Bytes raw = a.build();
-    Bytes out = yay0Compress(raw);
+    Bytes out = rarc::yay0Compress(raw);
     log("[placements] map2 rebuilt: %zu bytes raw, %zu compressed", raw.size(), out.size());
     return out;
 }
@@ -412,7 +332,7 @@ Bytes buildMapArchive3() {
             t.rows.push_back(r);
         }
     });
-    return yay0Compress(a.build());
+    return rarc::yay0Compress(a.build());
 }
 
 // ---- colour variants ------------------------------------------------------------------------

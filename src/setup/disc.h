@@ -4,6 +4,7 @@
 #include "port/install.h"
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -23,6 +24,11 @@ public:
     port::GameVersion version() const { return version_; }
     const std::vector<std::uint8_t>& dol() const { return dol_; }
     std::string dolSha1() const;  // hex
+    // The raw disc image (decompressed), for patches made against it.
+    std::uint64_t imageSize() const;
+    bool readImage(std::uint64_t off, std::uint8_t* dst, size_t len) const;
+    // From now on readFile() returns these bytes for `path` (a translated file).
+    void overrideFile(const std::string& path, std::vector<std::uint8_t> bytes) { overrides_[path] = std::move(bytes); }
     // Reads a whole file by disc path ("/Map/map2.szp"); false if missing.
     bool readFile(const char* path, std::vector<std::uint8_t>& out) const;
     // Size and CRC-32 (zlib's) of a file, read in pieces; false if missing or unreadable
@@ -33,6 +39,7 @@ private:
     NodHandle* disc_ = nullptr;
     NodHandle* part_ = nullptr;
     std::vector<std::uint8_t> dol_;
+    std::map<std::string, std::vector<std::uint8_t>> overrides_;
     port::GameVersion version_ = port::GameVersion::USA;
 };
 

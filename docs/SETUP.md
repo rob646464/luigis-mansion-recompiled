@@ -102,6 +102,69 @@ keyed by the image's path, size and modification time. A mismatch:
 
 Test aids: `LM_DISC_CHECK=0` skips the check, `LM_DISC_CHECK=force` ignores the cache.
 
+### Fan translations
+
+A fan translation of the USA game, supplied by the player as the translation team's `.xdelta`
+patch, can be switched on in the setup screen or F1 > Game ("Fan translation (USA version)";
+command line `--translation <file>`). Known so far: JumpmanClub Brasil's Brazilian Portuguese
+v1.0 (https://www.jumpmanclubbrasil.com.br/post/luigi-mansion-gamecube). **Nothing of a
+translation is shipped or committed**: it belongs to its team and derives from game data.
+Any other patch made the same way against the same disc works too and is listed by its file name.
+
+- **Patch reader** (`src/port/vcdiff.cpp`, written from RFC 3284): all window headers are parsed
+  first, windows are decoded on demand and checked with their Adler-32, so the 1.4 GB target is
+  never built. The patch is untrusted: every length and offset is checked; secondary compression,
+  custom code tables, VCD_TARGET and windows without a checksum are refused as unsupported.
+- **Build** (`src/setup/translation_build.cpp`, a few seconds): applied to the player's USA image
+  (ISO, RVZ, ...; scrubbed images work, unused space is never read), each file of the patched
+  disc's file table is compared with the disc's, and only the changed ones are kept. A disc that
+  does not fit shows up as a checksum mismatch. Changes of `main.dol` are accepted in its data
+  sections only and become memory writes after the DOL is loaded (`translation::applyMemory`), so
+  the game module, built from the retail DOL, is the same with and without a translation. A patch
+  that changes code is refused.
+- **Files**: `<dataDir>/translation/patch.xdelta` (a copy), `translation/overlay/` with
+  `manifest.txt`, `files/<n>.bin` and `overlay.key` (SHA-1 over the patch, the installed discs, the
+  formats and the accents switch; plus the manifest's SHA-1). Every start checks all hashes and
+  rebuilds on a mismatch. `install.ini`: `translation`, `translation_on`, `translation_accents`.
+- **Order** (`hle_dvd.cpp`; the first that has a file wins): leftover rooms, unused content,
+  unused maps, Hidden Mansion overlay, translation, disc. The lab files (`event08`, `event73`) are
+  in both of the last two, so with a translation on the Hidden Mansion and per-version overlays are
+  built a second time from the translated files, into `translation/overlay/hidden_mansion`
+  (`port::activeHiddenMansionOverlayDir`). The other discs' own texts are not translated.
+- **Off** is the game as before: nothing is patched or served. Switching needs a restart. With the
+  European or Japanese version playing, or without the USA disc, the controls are greyed out. If a
+  build fails the message is shown, the translation is switched off and the game stays playable.
+- **A disc image the player patched themselves** is recognised by its DOL's SHA-1
+  (`port::dol::translatedDol`) and runs as a USA disc, with the disc check's "modified" warning.
+
+**Accented letters** ("Accented letters", on by default, only for the patch it was made for) are an
+addition of this port, not of the translation team. The game's font (`FONTbfn1`, 0x80306560 in the
+DOL) has no accents and the translation is written without them.
+`src/setup/translation_accents.cpp` draws the 24 letters at build time from the font's own ones
+(capitals are squeezed a little to make room, widths stay the same) over kanji glyphs the USA game
+never uses, and puts those glyphs' two-byte Shift-JIS codes into the messages.
+`translation_accents.inc` holds positions, letters and a CRC-32 per message, no text; a message that
+does not match is left alone, as is everything if the font differs. Wording, typos and punctuation
+are the team's. Its pictures (file select, options, results, ending) were drawn with accents
+already, except "agua" on the controller screen; the progressive-scan question stays without (no
+room in the DOL).
+
+The team also offers Dolphin texture packs (remaining save screen and Game Boy Horror graphics);
+packs with the usual `GLME01` folder layout should load as a normal texture pack
+(docs/TEXTURE_PACKS.md; not tested).
+
+Checked in game with the PT-BR patch: the overlay and a disc image patched by hand show the same
+screens, and with the translation off the frames are byte-identical to 1.1.7. The patch itself leaves
+room names, the pause menu, the Game Boy Horror's item page and the mid-game save screen in English.
+
+**Lines wider than the box** (`src/recomp/translation_text.cpp`, only while a translation is loaded).
+The game never measures dialogue; what runs past the window is cut off, and 131 of the patch's 1195
+messages are wider than the box's inner edge (396 units from the first letter, 352 in E. Gadd's Game
+Boy Horror calls). A message of one line is split in two at a space (19 messages, such as GumBu's);
+otherwise only the line that is too long gets narrower letters, through the game's own `ESC FX[n]`
+code, measured on the whole line so it does not change while it is typed (21/27 of the normal width at
+the narrowest). The words are not changed. `LM_TEXT_FIT_LOG=1` lists the lines it changes.
+
 ### What lives where (`%APPDATA%\Luigi's Mansion Recompiled`)
 
 Linux: the XDG config/data/cache folders of the same name (docs/LINUX.md). Portable mode (below):
@@ -123,6 +186,7 @@ open by another program, another volume) the folder is copied and the old one ke
 | `game/<id>/module.key` | cache key (below) |
 | `game/<id>/recompiler.log` | recompiler summary |
 | `hidden_mansion/` | European Hidden Mansion overlay for the USA game, `usa/`: USA Hidden Mansion overlay for the European game; `overlay.key` |
+| `translation/` | the player's fan translation patch and what setup built from it (*Fan translations*) |
 | `USA/Card A`, ... | memory cards (unchanged) |
 | `pipeline_cache.db` | every pipeline config this PC has used (Aurora), rebuilt at startup |
 | `dawn_cache.db` | Dawn's compiled shader blobs; stale entries pruned after the startup rebuild |

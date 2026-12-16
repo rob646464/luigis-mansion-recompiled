@@ -20,6 +20,11 @@ struct InstallState {
     std::string palDisc;  // path to the PAL disc image, empty if none
     std::string jpnDisc;  // path to the Japanese disc image, empty if none
     GameVersion base = GameVersion::USA;  // which version runs (when several are installed)
+    // Fan translation of the USA game (recomp/translation.h): the installed patch's display name
+    // (empty: none) and whether the player wants it on.
+    std::string translationName;
+    bool translationOn = false;
+    bool translationAccents = true;  // add accented letters (patches setup/translation_accents.h knows)
 
     // Filled at startup from the setup results (not persisted).
     bool usReady = false;    // US game module built and current
@@ -27,6 +32,7 @@ struct InstallState {
     bool jpnReady = false;   // Japanese game module built and current
     bool hmOverlayReady = false;  // PAL Hidden Mansion overlay for the US base (needs both discs)
     GameVersion running = GameVersion::USA;  // version of the game that is running
+    bool translationActive = false;  // the translation is built, checked and used by the running game
 
     bool staticBuild = false;  // lmrecomp: one version linked in, no setup
     // The running disc image's files differ from the retail disc (setup's disc check, docs/SETUP.md
@@ -110,6 +116,10 @@ std::filesystem::path envPath(const char* name);
 
 // PAL Hidden Mansion overlay built by setup for the US base: <dataDir>/hidden_mansion
 std::filesystem::path hiddenMansionOverlayDir();
+// The one the game reads: with a fan translation on, the copy built from the translated USA disc.
+std::filesystem::path activeHiddenMansionOverlayDir();
+// Fan translation: <dataDir>/translation (patch.xdelta = the player's patch, overlay/ = built from it).
+std::filesystem::path translationDir();
 
 // Long paths on Windows (docs/SETUP.md "Long paths"). The executable's manifest declares
 // longPathAware, but Windows honours that only when the system policy (LongPathsEnabled) is on;

@@ -50,8 +50,8 @@ std::string overlayDir() {
         std::filesystem::path d;
         if (env && *env) {
             d = env;
-        } else if (std::filesystem::exists(port::longPath(port::hiddenMansionOverlayDir() / "manifest.txt"))) {
-            d = port::hiddenMansionOverlayDir();  // built by setup (docs/SETUP.md)
+        } else if (std::filesystem::exists(port::longPath(port::activeHiddenMansionOverlayDir() / "manifest.txt"))) {
+            d = port::activeHiddenMansionOverlayDir();  // built by setup (docs/SETUP.md)
         } else {
             for (auto p = std::filesystem::current_path();; p = p.parent_path()) {
                 if (std::filesystem::exists(p / "orig" / "hidden_mansion" / "manifest.txt")) {
@@ -193,7 +193,7 @@ std::string versionsDir() {
     static const std::string dir = [] {
         std::filesystem::path d;
         if (const char* env = std::getenv("LM_VERSIONS_OVERLAY"); env && *env) d = env;
-        else d = port::hiddenMansionOverlayDir() / "versions";
+        else d = port::activeHiddenMansionOverlayDir() / "versions";
         const std::u8string u8 = d.generic_u8string();
         return std::string(u8.begin(), u8.end()) + "/";
     }();

@@ -79,12 +79,24 @@ constexpr uint8_t kShaGLMP01[20] = {0xa1, 0xe2, 0xbd, 0x82, 0x81, 0x37, 0x87, 0x
 constexpr uint8_t kShaGLMJ01[20] = {0x72, 0x20, 0x05, 0xea, 0x9c, 0x1e, 0xab, 0x54, 0xb1, 0x14,
                                     0xf8, 0x14, 0x73, 0x4d, 0x8f, 0x32, 0x7e, 0x56, 0x14, 0xee};  // (no decomp config: sys/main.dol of the user's dump)
 
+// The USA main.dol after JumpmanClub Brasil's PT-BR patch v1.0 (a disc image the player patched
+// themselves): 383 bytes of message text in a data section differ, no code.
+constexpr uint8_t kShaGLME01PtBr[20] = {0xd1, 0x46, 0x55, 0xef, 0xb7, 0x0b, 0xe7, 0xac, 0x6b, 0x1d,
+                                        0x44, 0x62, 0xa0, 0xa0, 0x3c, 0x39, 0xdd, 0xeb, 0xec, 0x53};
+
 }  // namespace
+
+const char* translatedDol(const uint8_t* dol, size_t size) {
+    if (!dol || size < 0x100) return nullptr;
+    const auto digest = sha1(dol, size);
+    return std::memcmp(digest.data(), kShaGLME01PtBr, 20) == 0 ? "Português (Brasil)" : nullptr;
+}
 
 Version identify(const uint8_t* dol, size_t size) {
     if (!dol || size < 0x100) return Version::Unknown;
     const auto digest = sha1(dol, size);
-    if (std::memcmp(digest.data(), kShaGLME01, 20) == 0) return Version::GLME01;
+    if (std::memcmp(digest.data(), kShaGLME01, 20) == 0 || std::memcmp(digest.data(), kShaGLME01PtBr, 20) == 0)
+        return Version::GLME01;
     if (std::memcmp(digest.data(), kShaGLMP01, 20) == 0) return Version::GLMP01;
     if (std::memcmp(digest.data(), kShaGLMJ01, 20) == 0) return Version::GLMJ01;
     return Version::Unknown;
