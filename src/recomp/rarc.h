@@ -14,6 +14,7 @@ using Bytes = std::vector<u8>;
 Bytes readDisc(const char* path);           // whole disc file (empty if missing)
 Bytes decompress(const Bytes& data);        // Yay0/Yaz0 -> raw; other data returned as is
 Bytes yay0Store(const Bytes& data);         // valid Yay0 stream made of literal bytes only
+Bytes yay0Compress(const Bytes& data);      // compressed Yay0 stream
 
 struct Item {
     std::string name;

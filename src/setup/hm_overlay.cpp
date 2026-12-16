@@ -188,6 +188,7 @@ Bytes member(const Bytes& arc, const RarcEntry& e) {
 Bytes rarcReplace(const Bytes& arc, const RarcEntry& target, const Bytes& data) {
     const size_t dataOff = be32(arc, 0x0C) + 0x20;
     const std::uint32_t dataLen = be32(arc, 0x10), mram = be32(arc, 0x14), aram = be32(arc, 0x18);
+    if (dataOff + dataLen > arc.size()) throw std::runtime_error("RARC data out of range");
     Bytes out(arc.begin(), arc.begin() + std::ptrdiff_t(dataOff + dataLen));
     out.resize(out.size() + ((32 - out.size() % 32) % 32), 0);
     const std::uint32_t newRel = std::uint32_t(out.size() - dataOff);
