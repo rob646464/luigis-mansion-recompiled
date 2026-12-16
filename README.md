@@ -12,7 +12,7 @@
 - **Optional Enhanced lighting:** per-pixel and colored lights, soft shadows, a realistic flashlight beam, bloom and ghosts cast a glowing light.
 - **The European Hidden Mansion,** including its boss changes. With both discs, E. Gadd's lab offers the USA and the European Hidden Mansion.
 - **Restored unused content,** all off by default: Toggles to re-enable various cut content, a model viewer, warps to unused rooms and more.
-- **Fan translation support (USA version):** pick a translation team's `.xdelta` patch in the setup screen or F1 > Game. Made for the Brazilian Portuguese translation by [JumpmanClub Brasil](https://www.jumpmanclubbrasil.com.br/post/luigi-mansion-gamecube): all credit for it goes to them, and the patch has to be downloaded from their page. This port can add the accented letters the game's font lacks.
+- **Mods:** add a `.zip` or `.xdelta` in F1 > Mods or on the setup screen, with an on/off switch and an order for each. Fan translations work too, such as the Brazilian Portuguese one by [JumpmanClub Brasil](https://www.jumpmanclubbrasil.com.br/post/luigi-mansion-gamecube). Mod makers: see [docs/MODS.md](docs/MODS.md).
 - **Options for EVERYTHING:** an F1 options menu for everything, difficulty settings, fun tweaks and toggles, rendering options, etc
 
 ## Known issues

@@ -38,6 +38,13 @@ needed, and the developers do not test it on a Mac themselves: please report pro
 project's GitHub issues page. Updates: F1 > Game > Updates, as on the other systems.
 
 
+MODS
+----
+F1 > Mods > "Add mod..." takes a .zip or .xdelta file; "Restart now" applies it. Mods never
+change your disc image and share your saves. "Open mods folder" shows where they are kept.
+If the game crashes with mods on, the next start offers "Start without mods".
+
+
 WHERE FILES GO
 --------------
 Settings:           ~/Library/Application Support/Luigi's Mansion Recompiled

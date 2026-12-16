@@ -55,6 +55,13 @@ verifies and installs it into this folder when you click (needs libcurl, setting
 saves stay).
 
 
+MODS
+----
+F1 > Mods > "Add mod..." takes a .zip or .xdelta file; "Restart now" applies it. Mods never
+change your disc image and share your saves. "Open mods folder" shows where they are kept.
+If the game crashes with mods on, the next start offers "Start without mods".
+
+
 WHERE FILES GO
 --------------
     ~/.config/Luigi's Mansion Recompiled/       settings.ini (F1 menu), install.ini (disc paths)
