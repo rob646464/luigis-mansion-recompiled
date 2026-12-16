@@ -41,4 +41,13 @@ u32 addr(u32 usAddr) {
     return usAddr;
 }
 
+std::vector<u32> codeAddresses(port::GameVersion v) {
+    std::vector<u32> out;
+    for (const AddrPair& p : kAddrsPal)
+        if (v != port::GameVersion::JPN) out.push_back(v == port::GameVersion::PAL ? p.other : p.us);
+    for (const AddrPair& p : kAddrsJp)
+        if (v != port::GameVersion::PAL) out.push_back(v == port::GameVersion::JPN ? p.other : p.us);
+    return out;
+}
+
 }  // namespace recomp::ver

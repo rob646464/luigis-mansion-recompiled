@@ -21,7 +21,7 @@
 #include "recomp/silly.h"
 #include "recomp/skip.h"
 #include "recomp/texture_packs.h"
-#include "recomp/translation.h"
+#include "recomp/mods.h"
 #include "recomp/ui_scale.h"
 #include "recomp/unused2.h"
 
@@ -90,7 +90,7 @@ constexpr Page kPages[] = {
     {"Visuals", "General"},       {"Visuals", "Rendering"},        {"Visuals", "Enhanced lighting"}, {"Visuals", "Texture packs"},
     {"Sound", nullptr},           {"Controls", "Ports"},           {"Controls", "Bindings"},
     {"Controls", "Analog"},       {"Controls", "DSU"},             {"Enhancements", "General"},     {"Enhancements", "Gameplay"},
-    {"Enhancements", "Silly"},          {"Enhancements", "Unused content"}, {"Enhancements", "Debug"}, {"Game", nullptr},
+    {"Enhancements", "Silly"},          {"Enhancements", "Unused content"}, {"Enhancements", "Debug"}, {"Mods", nullptr}, {"Game", nullptr},
 };
 constexpr int kPageCount = int(sizeof(kPages) / sizeof(kPages[0]));
 constexpr float kXs[] = {0.05f, 0.3f, 0.6f, 0.88f};
@@ -829,7 +829,6 @@ void gameTab() {
         ImGui::SetItemTooltip("Restarts into the setup screen to add a USA, European or Japanese disc image or replace one\n"
                               "(unsaved game progress is lost).");
     }
-    recomp::translation::menuSection();
     ImGui::Separator();
     auto& e = port::settings().enhancements;
     {
@@ -2232,6 +2231,7 @@ void draw() {
                 dl->AddRectFilled(ImVec2(o.x + s * (2 + i), o.y), ImVec2(o.x + s * (3 + i), o.y + s), IM_COL32(255, 255, 255, 255));
     }
     updateToast();
+    recomp::mods::drawNotice();
     refreshRateToast();
     startHint();
     if (!sOpen) return;
@@ -2277,6 +2277,10 @@ void draw() {
             }
             if (tab("Enhancements")) {
                 enhancementsTab();
+                ImGui::EndTabItem();
+            }
+            if (tab("Mods")) {
+                recomp::mods::menuTab();  // src/recomp/mods.cpp
                 ImGui::EndTabItem();
             }
             if (tab("Game")) {

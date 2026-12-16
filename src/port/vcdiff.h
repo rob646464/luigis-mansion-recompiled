@@ -1,6 +1,6 @@
 #pragma once
 // VCDIFF (RFC 3284) patch reader, as written by xdelta3 without secondary compression
-// (docs/SETUP.md "Fan translations"). Original code from the RFC. The patch is untrusted input:
+// (docs/MODS.md). Original code from the RFC. The patch is untrusted input:
 // every length and offset is checked, and nothing outside the buffers here is ever written.
 //
 // The target (a whole disc image) is never built: every window's position is known from the

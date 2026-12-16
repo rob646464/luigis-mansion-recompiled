@@ -10,6 +10,8 @@
 #include <stdexcept>
 #include <string_view>
 #include <cstdlib>
+#include <cstring>
+#include <memory>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -257,6 +259,14 @@ class FuncEmitter {
 public:
     FuncEmitter(Recompiler& rc, u32 addr, u32 size) : rc_(rc), start_(addr), end_(addr + size) {}
     std::vector<std::string> translate();
+    bool knows(u32 w, u32 pc) {  // whether one instruction can be translated
+        try {
+            insn(w, pc);
+            return true;
+        } catch (const Unsupported&) {
+            return false;
+        }
+    }
 
 private:
     Recompiler& rc_;
@@ -319,6 +329,7 @@ public:
     std::unordered_map<u32, std::vector<std::pair<u32, u32>>> patches;
     std::map<std::string, unsigned> unsupported;
     std::unordered_map<u32, std::vector<u32>> jumpTables;
+    std::unordered_set<u32> tableWords;  // addresses of the jump tables' entries
     size_t addressEntries = 0;
 
     static std::string fname(u32 a) { return fmt("f_%08X", a); }
@@ -433,7 +444,10 @@ private:
     void findJumpTables(const std::map<std::string, std::pair<u32, u32>>& objs) {
         std::unordered_map<u32, u32> byAddr;
         for (auto& [name, o] : objs)
-            if (name.rfind("jumptable_", 0) == 0) byAddr[o.first] = o.second;
+            if (name.rfind("jumptable_", 0) == 0) {
+                byAddr[o.first] = o.second;
+                for (u32 i = 0; i < o.second; i += 4) tableWords.insert(o.first + i);
+            }
         for (auto& [faddr, f] : funcs) {
             if (hle.count(faddr)) continue;
             std::unordered_map<u32, u32> hi;
@@ -1151,92 +1165,105 @@ std::vector<std::string> outputFileNames() {
     return names;
 }
 
+namespace {
+
+// The functions, hooks and patches of a release with this main.dol; nullptr with `error`.
+std::unique_ptr<Recompiler> prepare(const Input& in, const Dol& dol, std::string& error) {
+    std::map<u32, Func> all;
+    std::map<std::string, std::pair<u32, u32>> objs;
+    loadSymbols(in.symbols, all, objs);
+    std::map<u32, Func> funcs;
+    for (auto& [a, f] : all)
+        if (f.size > 0 && dol.has(a)) funcs[a] = f;
+    if (funcs.empty()) {
+        error = fmt("no functions in the symbol map (%zu bytes, %zu symbols, %zu DOL sections)", in.symbols.size(), all.size(), dol.sections.size());
+        return nullptr;
+    }
+    std::map<u32, std::pair<std::string, std::string>> vmap;
+    const bool haveMap = !in.versionMap.empty();
+    if (haveMap) {
+        for (std::string_view line : splitLines(in.versionMap)) {
+            line = trim(line);
+            if (line.empty() || line[0] == '#') continue;
+            const size_t s1 = line.find(' ');
+            const size_t s2 = s1 == std::string_view::npos ? s1 : line.find(' ', s1 + 1);
+            u32 addr;
+            if (s2 == std::string_view::npos || !parseHex(line.substr(0, s1), addr)) continue;
+            vmap[addr] = {std::string(line.substr(s1 + 1, s2 - s1 - 1)), std::string(trim(line.substr(s2 + 1)))};
+        }
+    }
+    auto prepared = std::make_unique<Recompiler>(dol, std::move(funcs), objs, haveMap ? std::vector<TuRange>{} : loadHleRanges(in.splits),
+                                                 haveMap ? &vmap : nullptr);
+    Recompiler& rc = *prepared;
+    // hooks.txt: "<symbol> [us] [pal]". A line applies to the US build unless it lists
+    // only other versions, and to PAL only when tagged "pal" (hooks are written
+    // against US code; a PAL tag means the hook was checked against the PAL build).
+    // Japanese build: tag "jp" (checked against the Japanese code, like "pal").
+    const bool pal = in.version == "GLMP01", jp = in.version == "GLMJ01";
+    for (std::string_view line : splitLines(in.hooks)) {
+        line = trim(line);
+        if (line.empty() || line[0] == '#') continue;
+        std::vector<std::string_view> words;
+        size_t p = 0;
+        while (p < line.size()) {
+            size_t q = line.find_first_of(" \t", p);
+            if (q == std::string_view::npos) q = line.size();
+            if (q > p) words.push_back(line.substr(p, q - p));
+            p = q + 1;
+        }
+        bool tagUs = false, tagPal = false, tagJp = false;
+        const bool isPatch = words[0] == "patch";
+        for (size_t i = isPatch ? 4 : 1; i < words.size(); i++) {
+            if (words[i] == "us") tagUs = true;
+            else if (words[i] == "pal") tagPal = true;
+            else if (words[i] == "jp") tagJp = true;
+        }
+        const bool applies = pal ? tagPal : jp ? tagJp : (tagUs || (!tagPal && !tagJp));
+        if (!applies) continue;
+        if (isPatch) {  // "patch <id> <address> <instruction word> [us] [pal]"
+            u32 id = 0, addr = 0, word = 0;
+            if (words.size() >= 4 && parseHex(words[2], addr) && parseHex(words[3], word)) {
+                id = u32(std::strtoul(std::string(words[1]).c_str(), nullptr, 10));
+                rc.patches[addr].push_back({id, word});
+            }
+            continue;
+        }
+        rc.hooks.insert(std::string(words[0]));
+    }
+    // Every hook for this release must name one of its functions: a hook whose name the
+    // symbol map (or, for the European game, the version map) does not give any function would
+    // silently never run (a stale GLMP01_map.txt after tagging a hook `pal`).
+    {
+        std::unordered_set<std::string> names;
+        for (const auto& [a, f] : rc.funcs) names.insert(f.name);
+        std::string missing;
+        for (const std::string& h : rc.hooks)
+            if (!names.count(h)) missing += (missing.empty() ? "" : ", ") + h;
+        if (!missing.empty()) {
+            error = "hooks.txt names functions the " + in.version + " build does not have (" + missing +
+                    "): re-run tools/recomp/gen_version_map.py";
+            return nullptr;
+        }
+    }
+    // Patch addresses must lie inside a function of this release.
+    for (const auto& [addr, list] : rc.patches) {
+        auto it = rc.funcs.upper_bound(addr);
+        if (it == rc.funcs.begin() || addr >= std::prev(it)->first + std::prev(it)->second.size) {
+            error = fmt("hooks.txt patch at %08X is outside every %s function", addr, in.version.c_str());
+            return nullptr;
+        }
+    }
+    return prepared;
+}
+
+}  // namespace
+
 bool recompile(const Input& in, Output& out, std::string& error) {
     try {
         const Dol dol(in.dol);
-        std::map<u32, Func> all;
-        std::map<std::string, std::pair<u32, u32>> objs;
-        loadSymbols(in.symbols, all, objs);
-        std::map<u32, Func> funcs;
-        for (auto& [a, f] : all)
-            if (f.size > 0 && dol.has(a)) funcs[a] = f;
-        if (funcs.empty()) {
-            error = fmt("no functions in the symbol map (%zu bytes, %zu symbols, %zu DOL sections)", in.symbols.size(), all.size(), dol.sections.size());
-            return false;
-        }
-        std::map<u32, std::pair<std::string, std::string>> vmap;
-        const bool haveMap = !in.versionMap.empty();
-        if (haveMap) {
-            for (std::string_view line : splitLines(in.versionMap)) {
-                line = trim(line);
-                if (line.empty() || line[0] == '#') continue;
-                const size_t s1 = line.find(' ');
-                const size_t s2 = s1 == std::string_view::npos ? s1 : line.find(' ', s1 + 1);
-                u32 addr;
-                if (s2 == std::string_view::npos || !parseHex(line.substr(0, s1), addr)) continue;
-                vmap[addr] = {std::string(line.substr(s1 + 1, s2 - s1 - 1)), std::string(trim(line.substr(s2 + 1)))};
-            }
-        }
-        Recompiler rc(dol, std::move(funcs), objs, haveMap ? std::vector<TuRange>{} : loadHleRanges(in.splits),
-                      haveMap ? &vmap : nullptr);
-        // hooks.txt: "<symbol> [us] [pal]". A line applies to the US build unless it lists
-        // only other versions, and to PAL only when tagged "pal" (hooks are written
-        // against US code; a PAL tag means the hook was checked against the PAL build).
-        // Japanese build: tag "jp" (checked against the Japanese code, like "pal").
-        const bool pal = in.version == "GLMP01", jp = in.version == "GLMJ01";
-        for (std::string_view line : splitLines(in.hooks)) {
-            line = trim(line);
-            if (line.empty() || line[0] == '#') continue;
-            std::vector<std::string_view> words;
-            size_t p = 0;
-            while (p < line.size()) {
-                size_t q = line.find_first_of(" \t", p);
-                if (q == std::string_view::npos) q = line.size();
-                if (q > p) words.push_back(line.substr(p, q - p));
-                p = q + 1;
-            }
-            bool tagUs = false, tagPal = false, tagJp = false;
-            const bool isPatch = words[0] == "patch";
-            for (size_t i = isPatch ? 4 : 1; i < words.size(); i++) {
-                if (words[i] == "us") tagUs = true;
-                else if (words[i] == "pal") tagPal = true;
-                else if (words[i] == "jp") tagJp = true;
-            }
-            const bool applies = pal ? tagPal : jp ? tagJp : (tagUs || (!tagPal && !tagJp));
-            if (!applies) continue;
-            if (isPatch) {  // "patch <id> <address> <instruction word> [us] [pal]"
-                u32 id = 0, addr = 0, word = 0;
-                if (words.size() >= 4 && parseHex(words[2], addr) && parseHex(words[3], word)) {
-                    id = u32(std::strtoul(std::string(words[1]).c_str(), nullptr, 10));
-                    rc.patches[addr].push_back({id, word});
-                }
-                continue;
-            }
-            rc.hooks.insert(std::string(words[0]));
-        }
-        // Every hook for this release must name one of its functions: a hook whose name the
-        // symbol map (or, for the European game, the version map) does not give any function would
-        // silently never run (a stale GLMP01_map.txt after tagging a hook `pal`).
-        {
-            std::unordered_set<std::string> names;
-            for (const auto& [a, f] : rc.funcs) names.insert(f.name);
-            std::string missing;
-            for (const std::string& h : rc.hooks)
-                if (!names.count(h)) missing += (missing.empty() ? "" : ", ") + h;
-            if (!missing.empty()) {
-                error = "hooks.txt names functions the " + in.version + " build does not have (" + missing +
-                        "): re-run tools/recomp/gen_version_map.py";
-                return false;
-            }
-        }
-        // Patch addresses must lie inside a function of this release.
-        for (const auto& [addr, list] : rc.patches) {
-            auto it = rc.funcs.upper_bound(addr);
-            if (it == rc.funcs.begin() || addr >= std::prev(it)->first + std::prev(it)->second.size) {
-                error = fmt("hooks.txt patch at %08X is outside every %s function", addr, in.version.c_str());
-                return false;
-            }
-        }
+        const auto prepared = prepare(in, dol, error);
+        if (!prepared) return false;
+        Recompiler& rc = *prepared;
         rc.run(out, in.version);
         size_t nhle = rc.hle.size();
         out.summary = fmt("recomp %s: %u functions (%zu HLE) -> %d files; %zu jump tables, %zu address-taken interior entries",
@@ -1245,6 +1272,107 @@ bool recompile(const Input& in, Output& out, std::string& error) {
         return true;
     } catch (const std::exception& e) {
         error = e.what();
+        return false;
+    }
+}
+
+bool checkCodeChanges(const Input& retail, const std::vector<std::uint8_t>& changedDol, const std::vector<std::uint32_t>& reserved,
+                      std::vector<ChangedFunction>& functions, std::string& why) {
+    functions.clear();
+    try {
+        const Dol before(retail.dol), after(changedDol);
+        if (retail.dol.size() < 0x100 || std::memcmp(retail.dol.data(), changedDol.data(), 0x100) != 0) {
+            why = "it changes the layout of the game program";
+            return false;
+        }
+        const auto rc = prepare(retail, before, why);
+        if (!rc) return false;
+        // Every entry of the function around an address (interior entry points included); the last
+        // one is the function itself.
+        const auto around = [&](u32 at) {
+            std::vector<u32> v;
+            for (auto it = rc->funcs.upper_bound(at); it != rc->funcs.begin();) {
+                --it;
+                if (at >= it->first + it->second.size) break;
+                v.push_back(it->first);
+            }
+            return v;
+        };
+        std::set<u32> changed;
+        for (size_t i = 0; i < before.textCount; i++) {
+            const Section& s = before.sections[i];
+            for (u32 o = 0; o + 3 < s.size; o += 4) {
+                if (before.be(s.off + o) == after.be(s.off + o)) continue;
+                const u32 at = s.addr + o;
+                const auto entries = around(at);
+                if (entries.empty()) {
+                    why = fmt("it adds code at %08X, outside the game's functions", at);
+                    return false;
+                }
+                const Func& f = rc->funcs.at(entries.back());
+                for (u32 e : entries) {
+                    if (rc->hle.count(e)) {
+                        why = "it changes " + f.name + fmt(" (%08X), a system function that this port replaces", at);
+                        return false;
+                    }
+                    if (rc->hooks.count(rc->funcs.at(e).name)) {
+                        why = "it changes " + f.name + fmt(" (%08X), which this port's own features change too", at);
+                        return false;
+                    }
+                }
+                changed.insert(entries.back());
+            }
+        }
+        for (u32 start : changed) {
+            const Func& f = rc->funcs.at(start);
+            const u32 end = start + f.size;
+            const auto own = [&](u32 a) { return start <= a && a < end; };
+            bool used = std::any_of(reserved.begin(), reserved.end(), own);
+            for (const auto& [a, list] : rc->patches) used |= own(a);
+            for (u32 pc = start; pc < end; pc += 4) {
+                const u32 w = after.word(pc), op = bits(w, 0, 5);
+                u32 t;
+                if (op == 18) t = ((w & 2) ? 0 : pc) + u32(sext26(w & 0x03FFFFFC));
+                else if (op == 16) t = ((w & 2) ? 0 : pc) + u32(sext(w & 0xFFFC, 16));
+                else continue;
+                if (own(t)) continue;
+                const auto entries = around(t);
+                if (entries.empty() || !rc->funcs.count(t)) {
+                    why = "its changed " + f.name + fmt(" (%08X) jumps to %08X, which is not a function of the game", pc, t);
+                    return false;
+                }
+                // (Hooks may read their caller's registers and return address.)
+                for (u32 e : entries) used |= rc->hooks.count(rc->funcs.at(e).name) != 0;
+            }
+            if (used) {
+                why = "it changes " + f.name + fmt(" (%08X), which this port's own features rely on", start);
+                return false;
+            }
+            // Instructions the recompiler does not know.
+            for (u32 pc = start; pc < end; pc += 4) {
+                if (FuncEmitter(*rc, start, f.size).knows(after.word(pc), pc)) continue;
+                why = "its changed " + f.name + fmt(" (%08X) holds an instruction this port does not know", pc);
+                return false;
+            }
+            functions.push_back({start, f.size, f.name});
+        }
+        // Code addresses in the data: a pointer to a function may become another function's; jump
+        // tables are part of the translated code.
+        for (size_t i = before.textCount; i < before.sections.size(); i++) {
+            const Section& s = before.sections[i];
+            for (u32 o = 0; o + 3 < s.size; o += 4) {
+                const u32 a = before.be(s.off + o), b = after.be(s.off + o);
+                if (a == b || !b) continue;
+                const auto table = rc->tableWords.count(s.addr + o) != 0;
+                if (!table && !rc->funcs.count(a)) continue;
+                if (!table && (rc->funcs.count(b) || around(b).empty())) continue;
+                why = fmt("it changes a jump table or code address at %08X", s.addr + o);
+                return false;
+            }
+        }
+        return true;
+    } catch (const std::exception& e) {
+        why = e.what();
         return false;
     }
 }

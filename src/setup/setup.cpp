@@ -3,14 +3,15 @@
 
 #include "port/crash_handler.h"
 #include "port/dol.h"
+#include "port/mods.h"
+#include "recomp/mods.h"
 #include "recomp/precache.h"
-#include "recomp/translation.h"
 #include "recomp/ui_scale.h"
 #include "setup/disc.h"
 #include "setup/disc_check.h"
 #include "setup/hm_overlay.h"
+#include "setup/mods_build.h"
 #include "setup/module_builder.h"
-#include "setup/translation_build.h"
 
 #include <aurora/aurora.h>
 #include <aurora/event.h>
@@ -22,7 +23,9 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <memory>
 #include <mutex>
@@ -73,7 +76,7 @@ struct Job {
     std::string stage;
     float fraction = 0.0f;
     bool done = false, ok = false;
-    bool translationFailed = false;  // the fan translation is what failed: the game runs without it
+    std::vector<ModsResult::Failure> modFailures;  // mods that could not be used: the game runs without them
     std::string error;
     std::atomic<bool> cancel{false};
     std::thread thread;
@@ -115,21 +118,29 @@ std::string versionsKey(const std::vector<const Disc*>& discs) {
 }
 std::filesystem::path versionsDir() { return port::hiddenMansionOverlayDir() / "versions"; }
 
-// Fan translation (recomp/translation.h): the patch, the USA disc and, for its Hidden Mansion
-// overlays, the other installed discs. "" without a patch.
-constexpr const char* kTranslationFormat = "translation-overlay 1";
-std::string translationKey(const std::vector<const Disc*>& discs) {
-    const std::string patch = readText(recomp::translation::patchFile());
-    if (patch.empty()) return {};
-    const auto p = port::dol::sha1(reinterpret_cast<const std::uint8_t*>(patch.data()), patch.size());
-    const std::string text = std::string(kTranslationFormat) + "\n" + kOverlayFormat + "\n" + versionsKey(discs) + "\n" +
-                             hex(p.data(), p.size()) + (port::install().translationAccents ? " accents" : "");
+// Mods (recomp/mods.h): which ones are on, in which order, and everything the result depends on: this
+// program (the key of the game module: hooks, version), the discs and the overlays' formats.
+constexpr const char* kModsFormat = "mods-overlay 1";
+std::filesystem::path modsModuleDir() { return port::mods::cacheDir() / "module"; }
+std::filesystem::path modsHiddenMansionDir() { return port::mods::cacheDir() / "hidden_mansion"; }
+std::vector<port::mods::Mod> wantedMods(GameVersion base) {
+    std::vector<port::mods::Mod> v;
+    for (const auto& m : port::mods::list())
+        if (m.active(base)) v.push_back(m);
+    return v;
+}
+std::string modsKey(const Disc& base, const std::vector<const Disc*>& discs, const std::vector<port::mods::Mod>& mods) {
+    std::string text = std::string(kModsFormat) + "\n" + kOverlayFormat + "\n" + versionsKey(discs) + "\n" + moduleKey(base) + "\n";
+    for (const auto& m : mods) text += m.fingerprint + (m.accentsOffered && m.accents ? " accents\n" : "\n");
     const auto d = port::dol::sha1(reinterpret_cast<const std::uint8_t*>(text.data()), text.size());
     return hex(d.data(), d.size());
 }
-bool translationWanted(const Slot slots[kSlots], GameVersion base) {
-    const auto& inst = port::install();
-    return inst.translationOn && !inst.translationName.empty() && slots[0].valid && base == GameVersion::USA;
+// With changed game code: the module compiled from the mods' main.dol is there and current.
+bool modsModuleReady(Disc& base) {
+    const std::string dol = readText(recomp::mods::overlayDir() / "main.dol");
+    if (dol.size() != base.dol().size()) return false;
+    base.setDol(std::vector<std::uint8_t>(dol.begin(), dol.end()));
+    return moduleUpToDate(base, modsModuleDir());
 }
 
 void validate(Slot& s, GameVersion expected) {
@@ -161,8 +172,8 @@ struct Plan {
     std::vector<GameVersion> modules;  // modules to (re)build
     bool overlay = false;               // PAL Hidden Mansion overlay to (re)build
     bool versions = false;              // per-version mansions overlay to (re)build (2+ discs)
-    bool translation = false;           // fan translation overlay to (re)build
-    bool empty() const { return modules.empty() && !overlay && !versions && !translation; }
+    bool mods = false;                  // files changed by mods to (re)build
+    bool empty() const { return modules.empty() && !overlay && !versions && !mods; }
 };
 
 Plan makePlan(const Slot slots[kSlots], GameVersion base) {
@@ -176,7 +187,7 @@ Plan makePlan(const Slot slots[kSlots], GameVersion base) {
             discs[i].reset();
             continue;
         }
-        if (!moduleUpToDate(*discs[i])) p.modules.push_back(discs[i]->version());
+        if (!moduleUpToDate(*discs[i], moduleDir(discs[i]->version()))) p.modules.push_back(discs[i]->version());
     }
     if (discs[0] && discs[1] && !overlayUpToDate(*discs[0], *discs[1])) p.overlay = true;
     std::vector<const Disc*> have;
@@ -184,15 +195,90 @@ Plan makePlan(const Slot slots[kSlots], GameVersion base) {
         if (d) have.push_back(d.get());
     // (The Hidden Mansion overlay build replaces the whole folder, versions/ included.)
     if (have.size() >= 2 && (p.overlay || readText(versionsDir() / "versions.key") != versionsKey(have))) p.versions = true;
-    // (load() also checks every file of the translation, and keeps it in memory for the game.)
-    if (discs[0] && translationWanted(slots, base)) p.translation = !recomp::translation::load(translationKey(have));
+    // (load() also checks every changed file, and keeps them in memory for the game.)
+    recomp::mods::unload();
+    if (Disc* d = discs[int(base)].get())
+        if (const auto mods = wantedMods(base); !mods.empty())
+            p.mods = !recomp::mods::load(modsKey(*d, have, mods)) || (recomp::mods::codeChanged() && !modsModuleReady(*d));
     return p;
 }
 
-void startJob(Job& job, const Slot slots[kSlots], const Plan& plan) {
+// Builds everything the mods that are on give; those that do not work are reported and left out.
+// Runs on the worker thread with its own copy of the list. False with a message: no mods at all.
+bool buildModsCache(const std::array<std::string, kSlots>& paths, GameVersion base, std::vector<port::mods::Mod> mods,
+                    std::atomic<bool>& cancel, const std::function<void(const std::string&, float)>& report,
+                    std::vector<ModsResult::Failure>& failures, std::string& error) {
+    const auto drop = [&](const std::string& id, const std::string& why) {
+        failures.push_back({id, why});
+        std::erase_if(mods, [&](const auto& m) { return m.id == id; });
+    };
+    recomp::mods::unload();
+    std::error_code ec;
+    std::filesystem::remove(port::longPath(recomp::mods::overlayDir() / "overlay.key"), ec);
+    while (!mods.empty()) {
+        std::unique_ptr<Disc> discs[kSlots];
+        std::vector<const Disc*> list;
+        for (int i = 0; i < kSlots; i++) {
+            if (paths[i].empty()) continue;
+            discs[i] = std::make_unique<Disc>();
+            if (!discs[i]->open(paths[i], error)) return false;
+            list.push_back(discs[i].get());
+        }
+        Disc& disc = *discs[int(base)];
+        ModsResult result;
+        const auto dir = recomp::mods::overlayDir();
+        if (!buildMods(disc, mods, dir, cancel, [&](float f) { report("Preparing the mods", 0.6f * f); }, result, error)) return false;
+        for (const auto& f : result.failures) drop(f.id, f.message);
+        if (mods.empty()) break;
+        const std::string key = modsKey(disc, list, mods);  // (before setDol: the key names the retail main.dol)
+
+        // Changed game code: a game module of its own.
+        if (!result.dol.empty()) {
+            disc.setDol(result.dol);
+            if (!moduleUpToDate(disc, modsModuleDir())) {
+                Progress pr;
+                pr.cancel = &cancel;
+                pr.report = [&](const std::string& s, float f) { report("Mods: " + s, 0.6f + 0.35f * f); };
+                std::string why;
+                if (!buildModule(disc, modsModuleDir(), pr, why)) {
+                    if (cancel) return false;
+                    for (const auto& id : result.codeMods) drop(id, "Its changes to the game's code could not be compiled: " + why);
+                    continue;  // again without them
+                }
+            }
+        }
+
+        // The Hidden Mansion overlays again if they are made from a file a mod changed (they win over
+        // the mods' files: hle_dvd.cpp).
+        const auto hm = modsHiddenMansionDir();
+        std::filesystem::remove_all(port::longPath(hm), ec);
+        const bool affected = std::any_of(result.changed.begin(), result.changed.end(), [](const std::string& f) { return isOverlaySource(f); });
+        if (affected && list.size() >= 2) {
+            report("Preparing the mods", 0.95f);
+            std::string why;
+            const bool ok = (!discs[0] || !discs[1] || buildHiddenMansionOverlay(*discs[0], *discs[1], hm, why)) &&
+                            buildVersionsOverlay(list, hm / "versions", why);
+            if (!ok) {  // the unmodded ones stay in use
+                std::printf("[mods] the Hidden Mansion data could not be made from the modded files: %s\n", why.c_str());
+                std::filesystem::remove_all(port::longPath(hm), ec);
+            }
+        }
+        const std::string manifest = readText(dir / "manifest.txt");
+        const auto d = port::dol::sha1(reinterpret_cast<const std::uint8_t*>(manifest.data()), manifest.size());
+        std::ofstream(port::longPath(dir / "overlay.key"), std::ios::binary) << key << "\n" << hex(d.data(), d.size()) << "\n";
+        if (!recomp::mods::load(key)) {
+            error = "The changed files could not be written to the data folder.";
+            return false;
+        }
+        break;
+    }
+    return true;
+}
+
+void startJob(Job& job, const Slot slots[kSlots], const Plan& plan, GameVersion base) {
     std::array<std::string, kSlots> paths;
     for (int i = 0; i < kSlots; i++) paths[i] = slots[i].valid ? slots[i].path : "";
-    job.thread = std::thread([&job, paths, plan] {
+    job.thread = std::thread([&job, paths, plan, base, mods = plan.mods ? wantedMods(base) : std::vector<port::mods::Mod>()] {
         auto set = [&](const std::string& stage, float f) {
             std::lock_guard lk(job.m);
             job.stage = stage;
@@ -203,7 +289,7 @@ void startJob(Job& job, const Slot slots[kSlots], const Plan& plan) {
             job.error = e;
             job.done = true;
         };
-        const float steps = float(plan.modules.size() + (plan.overlay ? 1 : 0) + (plan.versions ? 1 : 0) + (plan.translation ? 1 : 0));
+        const float steps = float(plan.modules.size() + (plan.overlay ? 1 : 0) + (plan.versions ? 1 : 0) + (plan.mods ? 1 : 0));
         float step = 0.0f;
         for (GameVersion v : plan.modules) {
             const int i = int(v);
@@ -215,7 +301,7 @@ void startJob(Job& job, const Slot slots[kSlots], const Plan& plan) {
             Progress pr;
             pr.cancel = &job.cancel;
             pr.report = [&](const std::string& s, float f) { set(std::string(name) + ": " + s, (step + f) / steps); };
-            if (!buildModule(disc, pr, err)) return fail(err);
+            if (!buildModule(disc, moduleDir(v), pr, err)) return fail(err);
             step += 1.0f;
         }
         if (plan.overlay) {
@@ -245,35 +331,18 @@ void startJob(Job& job, const Slot slots[kSlots], const Plan& plan) {
             std::ofstream(port::longPath(versionsDir() / "versions.key"), std::ios::binary) << versionsKey(list);
             step += 1.0f;
         }
-        if (plan.translation) {
-            const std::string stage = "Preparing the fan translation";
-            set(stage, step / steps);
-            const auto failTranslation = [&](const std::string& e) {
-                job.translationFailed = !job.cancel;
-                fail(e);
-            };
-            std::unique_ptr<Disc> discs[kSlots];
-            std::vector<const Disc*> list;
+        if (plan.mods) {
+            std::vector<ModsResult::Failure> failures;
             std::string err;
-            for (int i = 0; i < kSlots; i++) {
-                if (paths[i].empty()) continue;
-                discs[i] = std::make_unique<Disc>();
-                if (!discs[i]->open(paths[i], err)) return fail(err);
-                list.push_back(discs[i].get());
+            if (!buildModsCache(paths, base, mods, job.cancel, [&](const std::string& s, float f) { set(s, (step + f) / steps); },
+                                failures, err)) {
+                if (job.cancel) return fail("Cancelled.");
+                // (Not a reason to keep the player from the game.)
+                for (const auto& m : mods) failures.push_back({m.id, err});
+                recomp::mods::unload();
             }
-            const std::string key = translationKey(list);
-            const auto dir = recomp::translation::overlayDir();
-            if (!buildTranslation(*discs[0], dir, job.cancel, [&](float f) { set(stage, (step + 0.9f * f) / steps); }, err))
-                return failTranslation(err);
-            // The Hidden Mansion overlays again, from the translated USA disc (its files win over
-            // the translation's: hle_dvd.cpp).
-            const auto hm = dir / "hidden_mansion";
-            if (discs[1] && !buildHiddenMansionOverlay(*discs[0], *discs[1], hm, err)) return failTranslation(err);
-            if (list.size() >= 2 && !buildVersionsOverlay(list, hm / "versions", err)) return failTranslation(err);
-            const std::string manifest = readText(dir / "manifest.txt");
-            const auto d = port::dol::sha1(reinterpret_cast<const std::uint8_t*>(manifest.data()), manifest.size());
-            std::ofstream(port::longPath(dir / "overlay.key"), std::ios::binary) << key << "\n" << hex(d.data(), d.size()) << "\n";
-            if (!recomp::translation::load(key)) return failTranslation("The translated files could not be written to the data folder.");
+            std::lock_guard lk(job.m);
+            job.modFailures = std::move(failures);
         }
         std::lock_guard lk(job.m);
         job.stage = "Done";
@@ -343,20 +412,14 @@ bool run(const Options& opts, LaunchInfo& launch) {
     };
     chooseBase();
 
-    std::string translationError;
-    if (!opts.translation.empty()) {
-        const std::string before = readText(recomp::translation::patchFile());
-        if (before.empty() || before != readText(std::filesystem::path(std::u8string(opts.translation.begin(), opts.translation.end()))))
-            translationError = recomp::translation::install(opts.translation);
-        if (!translationError.empty()) std::printf("[translation] patch refused: %s\n", translationError.c_str());
-    }
-    if (inst.translationName.empty()) {  // removed in the F1 menu (the game was still using it)
-        std::error_code ec;
-        std::filesystem::remove_all(port::longPath(recomp::translation::overlayDir()), ec);
-    }
+    port::mods::scan();
+    if (!opts.mod.empty())
+        if (const std::string problem = port::mods::add(opts.mod); !problem.empty()) std::printf("[mods] %s\n", problem.c_str());
+    // (Without mods nothing of them stays on the disk.)
+    if (std::error_code ec; port::mods::list().empty()) std::filesystem::remove_all(port::longPath(port::mods::cacheDir()), ec);
 
     // Nothing to ask: the configured discs are all readable and the base is available.
-    bool showUi = opts.forceUi || opts.autoStart || !anyValid() || !translationError.empty();
+    bool showUi = opts.forceUi || opts.autoStart || !anyValid();
     for (const Slot& s : slots) showUi |= !s.path.empty() && !s.valid;
     Screen screen = Screen::Pick;
     std::unique_ptr<Job> job;
@@ -376,10 +439,9 @@ bool run(const Options& opts, LaunchInfo& launch) {
         inst.jpnDisc = slots[2].valid ? slots[2].path : "";
         inst.base = base;
         port::saveInstall();
-        translationError.clear();
         plan = makePlan(slots, base);
         job = std::make_unique<Job>();
-        if (!plan.empty()) startJob(*job, slots, plan);
+        if (!plan.empty()) startJob(*job, slots, plan, base);
         else job->done = job->ok = true;
         screen = Screen::Working;
         started = true;
@@ -460,16 +522,20 @@ bool run(const Options& opts, LaunchInfo& launch) {
         if (job && screen == Screen::Working && framesDrawn > 0) {
             std::lock_guard lk(job->m);
             if (job->done) {
-                if (!job->ok) {
-                    screen = Screen::Failed;
-                    if (job->translationFailed && inst.translationOn) {
-                        // The game itself is fine: the next start plays it in English.
-                        inst.translationOn = false;
-                        port::saveInstall();
-                        translationError = job->error;
-                        std::printf("[translation] %s\n", job->error.c_str());
-                    }
+                for (const auto& f : job->modFailures)
+                    for (auto& m : port::mods::list())
+                        if (m.id == f.id) {
+                            m.on = false;
+                            m.error = f.message;
+                            recomp::mods::noteFailure(m.name);
+                        }
+                if (plan.mods) {
+                    for (auto& m : port::mods::list())  // a patch that fits this disc is for this version
+                        if (m.active(base) && !m.patch.empty() && m.games == port::mods::kAnyVersion) m.games = port::mods::versionBit(base);
+                    port::mods::save();
                 }
+                job->modFailures.clear();
+                if (!job->ok) screen = Screen::Failed;
                 // Setup was visible (first run, disc change, rebuild after an update): also finish
                 // compiling the shaders here, so the first game session runs as smoothly as later
                 // ones. Later launches compile whatever is missing in the background (precache.h).
@@ -581,10 +647,7 @@ bool run(const Options& opts, LaunchInfo& launch) {
                 ImGui::TextDisabled("Every installed version is prepared; you can switch later in the F1 menu (Game tab).");
             }
             ImGui::Dummy(ImVec2(0, 8 * scale));
-            recomp::translation::setupSection(!slots[0].valid             ? "Needs the USA disc."
-                                              : base != GameVersion::USA ? "Only for the USA version; another version is chosen."
-                                                                         : nullptr,
-                                              translationError);
+            recomp::mods::setupSection(base);
             ImGui::Dummy(ImVec2(0, 8 * scale));
             ImGui::BeginDisabled(!anyValid() || check || pendingCheck() >= 0);
             if (ImGui::Button(started ? "Continue" : warned() ? "Play anyway" : "Install and play")) begin();
@@ -627,11 +690,8 @@ bool run(const Options& opts, LaunchInfo& launch) {
                     screen = Screen::Pick;
                 }
             } else {
-                ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1), "%s",
-                                   translationError.empty() ? "Setup failed" : "Fan translation not installed");
+                ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1), "Setup failed");
                 ImGui::TextWrapped("%s", error.c_str());
-                if (!translationError.empty())
-                    ImGui::TextWrapped("The translation was switched off; the game can be played in English.");
                 ImGui::Dummy(ImVec2(0, 8 * scale));
                 if (ImGui::Button("Back")) {
                     job.reset();
@@ -656,10 +716,11 @@ bool run(const Options& opts, LaunchInfo& launch) {
                           std::filesystem::exists(port::longPath(port::hiddenMansionOverlayDir() / "manifest.txt")) &&
                           std::filesystem::exists(port::longPath(port::hiddenMansionOverlayDir() / "usa" / "manifest.txt"));
     inst.running = base;
-    inst.translationActive = translationWanted(slots, base);  // (loaded: makePlan or the job)
+    inst.modsActive = !wantedMods(base).empty();  // (loaded: makePlan or the job)
+    inst.modsHiddenMansion = inst.modsActive && std::filesystem::exists(port::longPath(modsHiddenMansionDir()));
     launch.version = base;
     launch.disc = slots[int(base)].path;
-    launch.module = modulePath(base);
+    launch.module = inst.modsActive && recomp::mods::codeChanged() ? modulePath(modsModuleDir()) : modulePath(moduleDir(base));
     {
         const Slot& s = slots[base == GameVersion::PAL ? 1 : 0];
         inst.discProblem = s.check && !s.check->ok() ? "the disc image is damaged or modified: " + s.check->summary(6) : "";

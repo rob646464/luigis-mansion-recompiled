@@ -20,6 +20,10 @@ foreach (_patch ${AURORA_PATCHES})
     string(APPEND _patch_ids "${_name}:${_sha}\n")
 endforeach ()
 set(_aurora_dir ${CMAKE_SOURCE_DIR}/extern/aurora)
+# Without its own .git the commands below would run on this repository (reset --hard included).
+if (NOT EXISTS ${_aurora_dir}/.git)
+    message(FATAL_ERROR "extern/aurora is not checked out: run git submodule update --init")
+endif ()
 execute_process(COMMAND git rev-parse --git-dir WORKING_DIRECTORY ${_aurora_dir}
                 OUTPUT_VARIABLE _aurora_git OUTPUT_STRIP_TRAILING_WHITESPACE)
 get_filename_component(_aurora_git ${_aurora_git} ABSOLUTE BASE_DIR ${_aurora_dir})
@@ -120,7 +124,8 @@ target_link_libraries(lmrecompile PRIVATE lm_recompiler)
 file(GLOB RECOMP_RUNTIME_SOURCES CONFIGURE_DEPENDS src/recomp/*.cpp)
 list(REMOVE_ITEM RECOMP_RUNTIME_SOURCES ${CMAKE_SOURCE_DIR}/src/recomp/module_rt.cpp)
 list(APPEND RECOMP_RUNTIME_SOURCES src/port/crash_handler.cpp src/port/options.cpp src/port/dol.cpp
-    src/port/settings.cpp src/port/install.cpp src/port/update.cpp src/port/recovery.cpp src/port/vcdiff.cpp)
+    src/port/settings.cpp src/port/install.cpp src/port/update.cpp src/port/recovery.cpp src/port/vcdiff.cpp
+    src/port/zip.cpp src/port/mods.cpp)
 # The program's version (F1 > Game, the updater's comparison with the latest GitHub release, the
 # game module's cache key; docs/SETUP.md "Updates"). Only this file sees it, so a version bump
 # rebuilds one file.

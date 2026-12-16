@@ -11,6 +11,9 @@
 namespace recomp::rarc {
 namespace {
 
+// The files can come from a mod (docs/MODS.md): sizes are limited and every offset is checked.
+constexpr size_t kMaxSize = 64u << 20;
+
 u32 be32(const Bytes& b, size_t o) { return u32(b[o]) << 24 | u32(b[o + 1]) << 16 | u32(b[o + 2]) << 8 | b[o + 3]; }
 u16 be16(const Bytes& b, size_t o) { return u16(b[o] << 8 | b[o + 1]); }
 void put32(Bytes& b, size_t o, u32 v) {
@@ -30,6 +33,7 @@ u16 nameHash(const std::string& s) {
 
 Bytes yaz0(const Bytes& in) {
     const u32 size = be32(in, 4);
+    if (size > kMaxSize) return {};
     Bytes out;
     out.reserve(size);
     size_t p = 16;
@@ -54,13 +58,14 @@ Bytes yaz0(const Bytes& in) {
 
 Bytes yay0(const Bytes& in) {
     const u32 size = be32(in, 4);
+    if (size > kMaxSize) return {};
     u32 linkOff = be32(in, 8), chunkOff = be32(in, 12), maskOff = 16, mask = 0;
     int bits = 0;
     Bytes out;
     out.reserve(size);
     while (out.size() < size) {
         if (bits == 0) {
-            if (maskOff + 4 > in.size()) return out;
+            if (size_t(maskOff) + 4 > in.size()) return out;
             mask = be32(in, maskOff);
             maskOff += 4;
             bits = 32;
@@ -69,7 +74,7 @@ Bytes yay0(const Bytes& in) {
             if (chunkOff >= in.size()) return out;
             out.push_back(in[chunkOff++]);
         } else {
-            if (linkOff + 2 > in.size()) return out;
+            if (size_t(linkOff) + 2 > in.size()) return out;
             const u16 link = be16(in, linkOff);
             linkOff += 2;
             const size_t dist = (link & 0xFFF) + 1;
@@ -211,25 +216,33 @@ bool Archive::parse(const Bytes& d) {
     nodes.clear();
     if (d.size() < 0x40 || std::memcmp(d.data(), "RARC", 4) != 0) return false;
     const size_t info = 0x20;
-    const u32 numNodes = be32(d, info), nodeOff = be32(d, info + 4) + info;
-    const u32 numEntries = be32(d, info + 8), entryOff = be32(d, info + 12) + info;
-    const u32 strOff = be32(d, info + 20) + info;
+    const u32 numNodes = be32(d, info), numEntries = be32(d, info + 8);
+    const size_t nodeOff = be32(d, info + 4) + info, entryOff = be32(d, info + 12) + info, strOff = be32(d, info + 20) + info;
     const size_t dataOff = size_t(be32(d, 0x0C)) + 0x20;
     nextFileId = be16(d, info + 24);
-    if (size_t(nodeOff) + size_t(numNodes) * 16 > d.size() || size_t(entryOff) + size_t(numEntries) * 20 > d.size())
-        return false;
+    if (nodeOff + size_t(numNodes) * 16 > d.size() || entryOff + size_t(numEntries) * 20 > d.size()) return false;
     auto str = [&](u32 off) {
         std::string s;
-        for (size_t i = size_t(strOff) + off; i < d.size() && d[i]; i++) s += char(d[i]);
+        for (size_t i = strOff + off; i < d.size() && d[i] && s.size() < 256; i++) s += char(d[i]);
         return s;
     };
     nodes.resize(numNodes);
+    // Each directory has one parent (no loops), each entry one directory, each byte one file: a
+    // damaged archive cannot unpack to more than its own size.
+    std::vector<bool> placed(numNodes, false);
+    if (numNodes) placed[0] = true;
+    size_t entries = 0, bytes = 0;
+    const auto bad = [&] {
+        nodes.clear();
+        return false;
+    };
     for (u32 n = 0; n < numNodes; n++) {
         const size_t no = nodeOff + size_t(n) * 16;
         nodes[n].name = str(be32(d, no + 4));
         const u16 count = be16(d, no + 10);
         const u32 first = be32(d, no + 12);
-        for (u32 i = first; i < first + count && i < numEntries; i++) {
+        for (u64 i = first; i < u64(first) + count && i < numEntries; i++) {
+            if (++entries > numEntries) return bad();
             const size_t e = entryOff + size_t(i) * 20;
             const u32 flagsName = be32(d, e + 4), a = be32(d, e + 8), size = be32(d, e + 12);
             Item it;
@@ -238,11 +251,12 @@ bool Archive::parse(const Bytes& d) {
             it.flags = u8(flagsName >> 24);
             it.id = be16(d, e);
             if (it.flags & 0x02) {
-                if (a >= numNodes) return false;
+                if (a >= numNodes || placed[a]) return bad();
+                placed[a] = true;
                 it.dir = true;
                 it.node = int(a);
             } else {
-                if (dataOff + a + size > d.size()) return false;
+                if (dataOff + a + size > d.size() || (bytes += size) > d.size()) return bad();
                 it.data.assign(d.begin() + std::ptrdiff_t(dataOff + a), d.begin() + std::ptrdiff_t(dataOff + a + size));
             }
             nodes[n].items.push_back(std::move(it));
