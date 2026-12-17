@@ -1,5 +1,5 @@
 #pragma once
-// Accented letters for a fan translation written without them (docs/SETUP.md "Fan translations").
+// Accented letters for a fan translation written without them (docs/MODS.md).
 // The game's font has none, so they are drawn on the player's machine from the font's own
 // letters, and a correction table (positions and checksums, no text) puts them into the messages.
 #include <cstdint>

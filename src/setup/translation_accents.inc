@@ -1,4 +1,4 @@
-// Accented letters for the JumpmanClub Brasil v1.0 patch (docs/SETUP.md "Fan translations").
+// Accented letters for the JumpmanClub Brasil v1.0 patch (docs/MODS.md).
 // Positions and checksums only, no text: a message whose CRC-32 differs is left alone.
 // kMessages: event number, message index, CRC-32 of the message, first accent, accent count.
 // kDolStrings: address, length, CRC-32, first accent, accent count.

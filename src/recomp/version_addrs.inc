@@ -9,6 +9,7 @@
     {0x80021DDCu, 0x80022C84u},  // start of fn_80021DDC
     {0x8002C364u, 0x8002E014u},  // start of fn_8002C364
     {0x8003E778u, 0x8003FDF8u},  // fn_8003E3D0+0x3a8
+    {0x80043724u, 0x80044C18u},  // fn_800433B4+0x370
     {0x80043930u, 0x80044E24u},  // fn_800433B4+0x57c
     {0x800553FCu, 0x800572E0u},  // start of fn_800553FC
     {0x80058290u, 0x8005ACD8u},  // fn_800581E8+0xa8
@@ -61,6 +62,7 @@
     {0x803A4168u, 0x803914C8u},  // lbl_803A4168: 2 matching reference(s)
     {0x803A4BB0u, 0x80391F10u},  // lbl_803A4BB0: 9 matching reference(s)
     {0x803A4C80u, 0x80391FE0u},  // lbl_803A4C80: 59 matching reference(s)
+    {0x803CE434u, 0x803BB7A4u},  // lbl_803CE434: 7 matching reference(s)
     {0x803CE698u, 0x803BBA08u},  // lbl_803CE698: same instruction in 5 matched function(s)
     {0x803CE7D0u, 0x803BBB10u},  // lbl_803CE7D0: 8 matching reference(s)
     {0x803CFA50u, 0x803BCDE8u},  // lbl_803CFA50: 13 matching reference(s)
@@ -119,6 +121,7 @@
     {0x804D8498u, 0x804C5B68u},  // lbl_804D8498: same instruction in 1 matched function(s)
     {0x804D84B0u, 0x804C5B7Cu},  // lbl_804D84B0: same instruction in 3 matched function(s)
     {0x804D84CCu, 0x804C5B98u},  // lbl_804D84CC: health meter object, by hand (fn_8003E900)
+    {0x804D84D4u, 0x804C5BA4u},  // lbl_804D84D4: 4 matching reference(s)
     {0x804D851Cu, 0x804C5BECu},  // lbl_804D851C: 2 matching reference(s)
     {0x804D854Au, 0x804C5C1Au},  // lbl_804D854A: 1 matching reference(s)
     {0x804D858Cu, 0x804C5C5Cu},  // lbl_804D858C: 2 matching reference(s)

@@ -34,7 +34,7 @@ verifies and installs it into this folder when you click (settings and saves sta
 KEYS
 ----
 F1    options menu (Esc closes): Visuals, Sound, Controls, Enhancements (General /
-      Gameplay / Unused content / Debug), Game
+      Gameplay / Unused content / Debug), Mods, Game
 F3    info overlay (map / room / position)
 F4    model viewer
 
@@ -57,6 +57,13 @@ HIGHLIGHTS
 - Restored unused and beta content in F1 > Enhancements > Unused content (all off by
   default): Game Boy Horror camera, beta ghost shading, early Bogmire, poison and other
   Luigi states, jukebox, gallery, 2-player mode and more.
+
+
+MODS
+----
+F1 > Mods > "Add mod..." takes a .zip or .xdelta file; "Restart now" applies it. Mods never
+change your disc image and share your saves. "Open mods folder" shows where they are kept.
+If the game crashes with mods on, the next start offers "Start without mods".
 
 
 WHERE FILES GO

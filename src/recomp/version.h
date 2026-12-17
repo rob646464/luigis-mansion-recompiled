@@ -18,7 +18,10 @@
 //
 // Game functions are called/hooked by their USA names on every version (gen_version_map.py
 // names their European/Japanese counterparts the same); hooks need `pal` / `jp` tags in hooks.txt.
+#include "port/install.h"
 #include "recomp/ctx.h"
+
+#include <vector>
 
 namespace recomp::ver {
 
@@ -29,6 +32,10 @@ bool usa();  // the USA game is running (code on raw USA addresses must check th
 // USA address -> running version's address. 0 (and a log line) when the running game has no
 // mapping for it: version_addrs[_jp].inc is stale (re-run gen_version_map.py).
 u32 addr(u32 usAddr);
+
+// Every address host code uses in version `v` (data ones included): mods may not change the code
+// around them (setup/mods_build.cpp).
+std::vector<u32> codeAddresses(port::GameVersion v);
 
 inline u32 off(u32 usOff, u32 palOff) { return pal() ? palOff : usOff; }
 inline u32 off3(u32 usOff, u32 palOff, u32 jpOff) { return pal() ? palOff : jpn() ? jpOff : usOff; }

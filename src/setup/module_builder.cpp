@@ -260,7 +260,7 @@ bool toolAtShortPath(std::filesystem::path& tool, std::string& error) {
 }  // namespace
 
 std::filesystem::path moduleDir(port::GameVersion v) { return port::dataDir() / "game" / port::gameId(v); }
-std::filesystem::path modulePath(port::GameVersion v) { return moduleDir(v) / kModuleFile; }
+std::filesystem::path modulePath(const std::filesystem::path& dir) { return dir / kModuleFile; }
 
 std::string moduleKey(const Disc& disc) {
     const port::GameVersion ver = disc.version();
@@ -282,8 +282,7 @@ std::string moduleKey(const Disc& disc) {
     return hex(d.data(), d.size());
 }
 
-bool moduleUpToDate(const Disc& disc) {
-    const auto dir = moduleDir(disc.version());
+bool moduleUpToDate(const Disc& disc, const std::filesystem::path& dir) {
     std::error_code ec;
     return std::filesystem::exists(longPath(dir / kModuleFile), ec) && readText(dir / "module.key") == moduleKey(disc);
 }
@@ -343,7 +342,7 @@ bool findToolchain(std::filesystem::path& clang, std::filesystem::path& lld, std
     return false;
 }
 
-bool buildModule(const Disc& disc, const Progress& progress, std::string& error) {
+bool buildModule(const Disc& disc, const std::filesystem::path& dir, const Progress& progress, std::string& error) {
     auto report = [&](const std::string& s, float f) {
         if (progress.report) progress.report(s, f);
     };
@@ -374,7 +373,6 @@ bool buildModule(const Disc& disc, const Progress& progress, std::string& error)
     const auto buildStart = std::chrono::steady_clock::now();
 
     const port::GameVersion ver = disc.version();
-    const auto dir = moduleDir(disc.version());
     const auto work = dir / "build";
     std::error_code ec;
     std::filesystem::remove_all(longPath(work), ec);

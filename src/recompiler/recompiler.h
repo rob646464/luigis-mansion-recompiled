@@ -41,6 +41,18 @@ struct Output {
 // Returns false (with `error`) if the inputs are unusable.
 bool recompile(const Input& in, Output& out, std::string& error);
 
+// For mods (docs/MODS.md "Mods that change the game's code"): whether a main.dol that differs from
+// the retail one (`retail.dol`) in its code can be recompiled without touching what this port
+// relies on. Only whole functions of the game's own may change: not system functions (HLE), hooked
+// or patched ones, ones that call a hooked function or hold a `reserved` address (used by host
+// code), and no code outside the known functions. `functions`: what changed; else `why`.
+struct ChangedFunction {
+    std::uint32_t address, size;
+    std::string name;
+};
+bool checkCodeChanges(const Input& retail, const std::vector<std::uint8_t>& changedDol, const std::vector<std::uint32_t>& reserved,
+                      std::vector<ChangedFunction>& functions, std::string& why);
+
 // Names of the generated files, in order (funcs.h, funcs_NNN.cpp..., func_table.cpp).
 std::vector<std::string> outputFileNames();
 

@@ -17,4 +17,7 @@ bool buildHiddenMansionOverlay(const Disc& us, const Disc& pal, const std::files
 // `discs`: the installed ones (any order). Replaces `out`.
 bool buildVersionsOverlay(const std::vector<const Disc*>& discs, const std::filesystem::path& out, std::string& error);
 
+// Whether a disc file (lower case, "/event/event08.szp") goes into these overlays.
+bool isOverlaySource(const std::string& path);
+
 }  // namespace setup

@@ -24,10 +24,12 @@ public:
     port::GameVersion version() const { return version_; }
     const std::vector<std::uint8_t>& dol() const { return dol_; }
     std::string dolSha1() const;  // hex
+    // The main.dol with a mod's changes to the game's code, for the module built from it.
+    void setDol(std::vector<std::uint8_t> dol) { dol_ = std::move(dol); }
     // The raw disc image (decompressed), for patches made against it.
     std::uint64_t imageSize() const;
     bool readImage(std::uint64_t off, std::uint8_t* dst, size_t len) const;
-    // From now on readFile() returns these bytes for `path` (a translated file).
+    // From now on readFile() returns these bytes for `path` (a file changed by a mod).
     void overrideFile(const std::string& path, std::vector<std::uint8_t> bytes) { overrides_[path] = std::move(bytes); }
     // Reads a whole file by disc path ("/Map/map2.szp"); false if missing.
     bool readFile(const char* path, std::vector<std::uint8_t>& out) const;

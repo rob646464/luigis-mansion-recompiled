@@ -27,7 +27,7 @@
 #include "recomp/hle.h"
 #include "recomp/interp.h"
 #include "recomp/module_loader.h"
-#include "recomp/translation.h"
+#include "recomp/mods.h"
 #include "recomp/precache.h"
 #include "recomp/runtime.h"
 #include "recomp/sched.h"
@@ -347,7 +347,7 @@ int main(int argc, char* argv[]) {
     so.usDisc = argValue(argc, argv, "--us-disc");
     so.palDisc = argValue(argc, argv, "--pal-disc");
     so.jpnDisc = argValue(argc, argv, "--jpn-disc");
-    so.translation = argValue(argc, argv, "--translation");
+    so.mod = argValue(argc, argv, "--mod");
     setup::LaunchInfo launch;
     if (!setup::run(so, launch)) {
         port::recovery::onExit();
@@ -379,7 +379,7 @@ int main(int argc, char* argv[]) {
     menu::init();
     g_mem = allocGuestMemory();
     loadDol(dol);
-    translation::applyMemory();  // fan translation: its message texts in the main.dol's data
+    mods::applyMemory();  // what mods change in the main.dol
     if (port::install().running == port::GameVersion::PAL) {
         // The PAL release's language (.sdata 0x804BD658: 1 English, 2 German, 3 French,
         // 4 Spanish, 5 Italian; docs/SETUP.md). The game reads it when it loads text.

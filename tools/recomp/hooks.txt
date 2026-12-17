@@ -147,9 +147,9 @@ fn_800417F8 us pal jp
 fn_8000C598 us pal jp
 # Message windows (all dialogue): shown at the game frame while interpolating (src/recomp/tags.cpp).
 fn_80044138 us pal jp
-# Fan translations of the USA game: lines wider than the message box (src/recomp/translation_text.cpp).
-fn_80043BD4
-fn_8003EF6C
+# Mods with their own texts: lines wider than the message box (src/recomp/text_fit.cpp).
+fn_80043BD4 us pal jp
+fn_8003EF6C us pal jp
 # Sky dome draw (boss arenas): shown at the game frame while interpolating (src/recomp/tags.cpp).
 fn_8002FA34 us pal jp
 # Early ghost lighting (cheat-equivalent, src/recomp/unused_content.cpp)

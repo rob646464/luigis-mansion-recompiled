@@ -9,6 +9,7 @@
     {0x80021DDCu, 0x800219FCu},  // start of fn_80021DDC
     {0x8002C364u, 0x8002BF78u},  // start of fn_8002C364
     {0x8003E778u, 0x8003E340u},  // fn_8003E3D0+0x3a8
+    {0x80043724u, 0x80043144u},  // fn_800433B4+0x370
     {0x80043930u, 0x80043350u},  // fn_800433B4+0x57c
     {0x800553FCu, 0x80054814u},  // start of fn_800553FC
     {0x80058290u, 0x8005760Cu},  // fn_800581E8+0xa8
@@ -61,6 +62,7 @@
     {0x803A4168u, 0x803990C8u},  // lbl_803A4168: 4 matching reference(s)
     {0x803A4BB0u, 0x80399B10u},  // lbl_803A4BB0: 11 matching reference(s)
     {0x803A4C80u, 0x80399BE0u},  // lbl_803A4C80: 107 matching reference(s)
+    {0x803CE434u, 0x803C3394u},  // lbl_803CE434: 14 matching reference(s)
     {0x803CE698u, 0x803C35F8u},  // lbl_803CE698: 7 matching reference(s)
     {0x803CE7D0u, 0x803C3730u},  // lbl_803CE7D0: 14 matching reference(s)
     {0x803CFA50u, 0x803C49B0u},  // lbl_803CFA50: 4 matching reference(s)
@@ -119,6 +121,7 @@
     {0x804D8498u, 0x804A1010u},  // lbl_804D8498: 3 matching reference(s)
     {0x804D84B0u, 0x804A1028u},  // lbl_804D84B0: 4 matching reference(s)
     {0x804D84CCu, 0x804A1044u},  // lbl_804D84CC: 4 matching reference(s)
+    {0x804D84D4u, 0x804A104Cu},  // lbl_804D84D4: 6 matching reference(s)
     {0x804D851Cu, 0x804A1094u},  // lbl_804D851C: 2 matching reference(s)
     {0x804D854Au, 0x804A10C2u},  // lbl_804D854A: 1 matching reference(s)
     {0x804D858Cu, 0x804A1104u},  // lbl_804D858C: 1 matching reference(s)

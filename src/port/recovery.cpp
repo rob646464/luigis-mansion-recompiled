@@ -2,6 +2,7 @@
 #include "port/recovery.h"
 
 #include "port/install.h"
+#include "port/mods.h"
 #include "port/settings.h"
 #include "port/update.h"
 
@@ -144,7 +145,7 @@ void resetSettings() {
 
 void rebuildGameData() {
     std::error_code ec;
-    for (const fs::path& p : {dataDir() / "game", hiddenMansionOverlayDir(), translationDir() / "overlay"}) {
+    for (const fs::path& p : {dataDir() / "game", hiddenMansionOverlayDir(), mods::cacheDir()}) {
         if (fs::exists(p, ec)) {
             fs::remove_all(p, ec);
             say("[recovery] removed " + u8(p) + (ec ? " (failed: " + ec.message() + ")" : ""));
@@ -177,8 +178,9 @@ void putSavesAside() {
     }
 }
 
-int ask(const RunState& prev, bool canRebuild) {
-    // Test aid LM_RECOVERY=<0 start normally | 1 reset settings | 2 rebuild game data | 3 saves aside>:
+int ask(const RunState& prev, bool canRebuild, bool hasMods) {
+    // Test aid LM_RECOVERY=<0 start normally | 1 reset settings | 2 rebuild game data | 3 saves aside
+    // | 4 start without mods>:
     // answers the prompt (automated runs never show it).
     if (const char* e = std::getenv("LM_RECOVERY")) return std::atoi(e);
     if (std::getenv("LM_BACKGROUND")) return 0;
@@ -187,8 +189,10 @@ int ask(const RunState& prev, bool canRebuild) {
                                                  : "Luigi's Mansion Recompiled stopped with an error last time";
     if (!prev.reason.empty()) text += ":\n\n" + prev.reason;
     text += "\n\nUsually starting normally is fine. If the game does not start or the error keeps coming "
-            "back, one of these may help:\n\n"
-            "Reset settings: all options back to their defaults (your settings.ini is kept as a .bak copy).\n";
+            "back, one of these may help:\n\n";
+    if (hasMods)
+        text += "Start without mods: every mod is switched off (F1 > Mods switches them on again).\n";
+    text += "Reset settings: all options back to their defaults (your settings.ini is kept as a .bak copy).\n";
     if (canRebuild)
         text += "Rebuild game data: recompile the game from your disc and rebuild the shader caches "
                 "(takes a minute or two).\n";
@@ -198,6 +202,7 @@ int ask(const RunState& prev, bool canRebuild) {
             u8(configDir()) + " have the details for a bug report.";
     std::vector<SDL_MessageBoxButtonData> buttons;
     buttons.push_back({SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 0, "Start normally"});
+    if (hasMods) buttons.push_back({0, 4, "Start without mods"});
     buttons.push_back({0, 1, "Reset settings"});
     if (canRebuild) buttons.push_back({0, 2, "Rebuild game data"});
     buttons.push_back({0, 3, "Put saves aside"});
@@ -239,7 +244,8 @@ void onStart(bool canRebuild) {
     writeState(sCur);  // before the prompt: a start that dies in it still counts
     sStarted = true;
     if (!offer) return;
-    switch (ask(prev, canRebuild)) {
+    const bool hasMods = canRebuild && mods::anyOn();
+    switch (ask(prev, canRebuild, hasMods)) {
     case 1:
         resetSettings();
         break;
@@ -248,6 +254,10 @@ void onStart(bool canRebuild) {
         break;
     case 3:
         putSavesAside();
+        break;
+    case 4:
+        if (hasMods) mods::allOff();
+        say("[recovery] starting without mods");
         break;
     default:
         say("[recovery] starting normally");
