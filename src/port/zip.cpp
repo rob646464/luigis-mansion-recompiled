@@ -246,7 +246,7 @@ Archive::Archive(const std::filesystem::path& file) : in_(file, std::ios::binary
         // (made on Unix or macOS: the attributes hold the file type)
         if ((madeBy == 3 || madeBy == 19) && (mode & 0xF000) == 0xA000) throw Error("the zip file has links, which are not allowed");
         if (folder) continue;
-        if (e.size > kMaxFile || (total += e.size) > kMaxTotal) throw Error("the zip file unpacks to too much data");
+        if (e.size > kMaxFile || (total += e.size) > kMaxTotal) throw Error("the zip file unpacks too much data");
         entries_.push_back(std::move(e));
     }
 }
