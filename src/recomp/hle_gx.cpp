@@ -6,6 +6,7 @@
 // writes) arrive through the write-gather pipe and are appended to Aurora's
 // FIFO unchanged. The console needs no GXEnd; Aurora does, so an open draw is
 // closed before the next GX call.
+#include "recomp/button_prompts.h"
 #include "recomp/efb_copy.h"
 #include "recomp/enhanced_lighting.h"
 #include "recomp/frame.h"
@@ -1427,6 +1428,7 @@ GXHLE_CPU(GXInitTexObj) {
     GXInitTexObj(sTex.forInit(c.r[3], kTexTag), image ? image : ptr(c.r[4]), u16(c.r[5]), u16(c.r[6]), GXTexFmt(c.r[7]),
                  GXTexWrapMode(c.r[8]), GXTexWrapMode(c.r[9]), GXBool(c.r[10]));
     noteTexImage(c.r[3], c.r[4]);
+    recomp::prompts::noteTexture(ptr(c.r[4]), u16(c.r[5]), u16(c.r[6]), c.r[7]);  // button prompts' text lines
     if (indLogOn() || sHudTrace) sImageDesc[phys(c.r[4])] = (c.r[5] & 0xFFF) << 20 | (c.r[6] & 0xFFF) << 8 | (c.r[7] & 0xFF);
     diagTexInit("INIT", c.r[3], c.r[4], c.r[5], c.r[6], c.r[7], c.lr);
 }

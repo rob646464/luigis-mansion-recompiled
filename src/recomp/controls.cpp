@@ -15,6 +15,7 @@
 // [controls.pad.<guid>]) through port::addSettingsExtension.
 #include "recomp/menu.h"
 #include "recomp/controls.h"
+#include "recomp/button_prompts.h"
 #include "recomp/dsu.h"
 #include "recomp/ui_scale.h"
 
@@ -1035,6 +1036,7 @@ bool portsTab() {
         }
         ImGui::EndTable();
     }
+    changed |= recomp::prompts::drawMenu();
 
     ImGui::SeparatorText("Input test");
     for (int port = 0; port < PAD_MAX_CONTROLLERS; port++) {
@@ -1519,6 +1521,58 @@ void controlMotor(u32 chan, u32 cmd) {
     std::lock_guard lk(sMutex);
     if (sRumbleTestPort == int(chan)) sRumbleTestPort = -1;  // the game takes the motor back
     sendMotor(chan, cmd, false);
+}
+
+bool PromptPad::operator==(const PromptPad& o) const {
+    if (family != o.family) return false;
+    for (int i = 0; i < kPromptControls; i++)
+        if (input[i] != o.input[i]) return false;  // pointers into kButtonIds / kAxisIds
+    return true;
+}
+
+PromptPad promptPad(PromptFamily force) {
+    std::lock_guard lk(sMutex);
+    const Pad& pad = sPorts[0].pad;
+    PromptPad out;
+    Profile defaults;
+    const Profile* prof = nullptr;
+    if (pad.id) {
+        switch (familyOf(pad.type)) {
+        case Family::GameCube: out.family = PromptFamily::GameCube; break;
+        case Family::PlayStation: out.family = PromptFamily::PlayStation; break;
+        case Family::Nintendo: out.family = PromptFamily::Nintendo; break;
+        default: out.family = PromptFamily::Xbox; break;  // SDL's standard layout is Xbox's
+        }
+        prof = &padProfile(pad);
+        // A family chosen in the menu (a generic pad with Xbox or PlayStation markings, say):
+        // its symbols for the pad's own bindings. Inputs are SDL positions, which every
+        // family's symbol set names.
+        if (force != PromptFamily::GameCube) out.family = force;
+    }
+    if (force != PromptFamily::GameCube && !prof) {
+        // A family chosen in the menu and no gamepad on port 1: that family's default layout.
+        out.family = force;
+        const SDL_GamepadType type = force == PromptFamily::PlayStation ? SDL_GAMEPAD_TYPE_PS4
+                                     : force == PromptFamily::Nintendo  ? SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO
+                                                                        : SDL_GAMEPAD_TYPE_XBOXONE;
+        defaults = padDefaults(type, "");
+        prof = &defaults;
+    }
+    if (!prof || out.family == PromptFamily::GameCube) return PromptPad{};
+    static constexpr Target kFor[kPromptControls] = {tA, tB, tX, tY, tZ, tStart, tL, tR, tStickUp, tCUp};
+    for (int i = 0; i < kPromptControls; i++) {
+        for (const Input& in : prof->bind[kFor[i]]) {
+            if (in.kind == Input::Button && in.code >= 0 && in.code < SDL_GAMEPAD_BUTTON_COUNT) {
+                out.input[i] = kButtonIds[in.code];
+                break;
+            }
+            if (in.kind == Input::Axis && in.code >= 0 && in.code < SDL_GAMEPAD_AXIS_COUNT) {
+                out.input[i] = kAxisIds[in.code];
+                break;
+            }
+        }
+    }
+    return out;
 }
 
 }  // namespace recomp::controls

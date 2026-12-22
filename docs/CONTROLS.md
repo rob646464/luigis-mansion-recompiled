@@ -17,6 +17,8 @@ live and is saved in `settings.ini` when the menu closes.
   model, such as the four ports of a GameCube adapter, are told apart by their order.
 - *+ Keyboard*: the keyboard and mouse also drive the port, together with its gamepad.
   This is on for port 1 by default.
+- *Button prompts* (below the table): which controller's symbols the game's button
+  pictures show. See [Button prompts](#button-prompts).
 
 The status column follows hot-plugging. *Input test* shows a port's live values (buttons,
 both sticks, both analog triggers) after bindings and stick shaping, which is what the
@@ -129,6 +131,9 @@ l_threshold=0.85
 r_threshold=0.85
 rumble=true
 rumble_strength=0.5
+
+[button_prompts]
+mode=auto                      ; auto | gamecube | xbox | playstation | nintendo
 ```
 
 Input keys: `a b x y z start l r dpad_up dpad_down dpad_left dpad_right stick_up
@@ -275,6 +280,70 @@ ghost fight (`LM_GHOST_HUNT`, docs/RENDERING.md), and the menu's Test rumble
 virtual pad's rumble callback with 32768/32768 and stop with 0/0. With
 `LM_VIRTUAL_PAD_RUMBLE_FAIL=3` the first three requests are rejected and the refresh gets
 the rumble through 25 ms later.
+
+## Button prompts
+
+F1 > Controls > Ports > **Button prompts** (`[button_prompts] mode`, default `auto`;
+`src/recomp/button_prompts.cpp`). The game's button pictures show the symbols of the
+controller in use:
+
+- **Automatic**: port 1's gamepad decides. Xbox pads and every pad SDL has no type for
+  show Xbox symbols (SDL's standard layout is Xbox's), PlayStation 3/4/5 pads show
+  PlayStation symbols, Switch Pro and Joy-Cons show Nintendo symbols. A GameCube controller,
+  or no gamepad on port 1 (keyboard only), keeps the game's own pictures.
+- **Xbox / PlayStation / Nintendo Switch**: that family's symbols whatever the pad reports,
+  for a pad with those markings that SDL does not recognise. With no gamepad on port 1
+  they show that family's default layout.
+- **GameCube (the game's own)**: nothing is replaced.
+
+Each picture shows the symbol of the input the GameCube control is **bound** to in that
+pad's profile (its first gamepad binding), not a fixed layout: binding A to Circle shows
+Circle. Stick bindings show the stick, trigger bindings the trigger. Changes of
+controller, binding or setting apply at the next frame.
+
+What is replaced (25 textures, the same on the USA and European discs):
+
+| Pictures | Texture | How |
+|---|---|---|
+| A, B, X, Y, Z, L, R icons | 32x40 I4 | the symbol alone |
+| A, B, X, Y, Z, C-stick icons | 32x32 IA4 | the symbol alone |
+| Control stick / C-stick icons | 40x40 I4 | the symbol alone |
+| File select's "X Button ... Erase" and "Y Button ... Copy" in English, French, German, Spanish, Italian | 240x40 IA4 | the game's own line with the button letter replaced |
+
+How it works:
+
+- Replacements go through Aurora's texture replacement with Dolphin's texture keys (XXH64
+  of the texels as stored, size, format; docs/TEXTURE_PACKS.md "How a texture is matched"),
+  at 4x the game's size, ranked above every texture pack. Nothing is registered while the
+  game's own pictures are shown, so Aurora does exactly what it did before the feature.
+- Which textures hold a button, and the button's box, come from Universal Dynamic Input's
+  Luigi's Mansion entry (CC0 1.0, NOTICE.md); its Dolphin hashes match the port's.
+- The text lines contain game graphics, so none ship with the port: the GXInitTexObj HLE
+  hands every 240x40 IA4 texture to `prompts::noteTexture`, which hashes it once and
+  decodes the ten known ones. The replacement is that line scaled 4x with the button letter
+  cleared (the box, plus the letter's strokes and outline found in it: the box misses a
+  texel where the letter touches the next character, as in "X-Knopf" or "Botón X...") and
+  the symbol drawn in its place. The first frame a line is on screen it is still the game's.
+- The symbols are `data/button_prompts/<xbox|playstation|nintendo>/<SDL input>.png` (128x128,
+  copied next to the executable), imported from Universal Dynamic Input's "Text-Outlines"
+  style by `tools/button_prompts/import_glyphs.py`.
+
+Not covered: button names written out in the game's text, such as "Use the Control Stick
+to change settings." on the options screen (the font draws them), and the Japanese game's
+file select lines (other textures; whether its icons match is not checked).
+
+Test aids: `LM_PROMPTS=auto|gamecube|xbox|playstation|nintendo` overrides the setting
+(not saved). `LM_PROMPTS_LOG=1` logs each rebuild (`[prompts] PlayStation symbols, 25 of
+25 pictures replaced (10 of 10 text lines seen; inputs south west east north ...)`) and
+each text line first seen. `LM_PROMPTS_DUMP=<dir>` writes every picture built
+(`<family>_<hash>.png`) and the game's text lines (`game_<hash>.png`).
+
+Verified (European disc, Linux): automatic mode with a DualSense (PlayStation), Xbox,
+PlayStation and Nintendo forced, and keyboard only (0 pictures replaced). File select
+frame dumps show the replaced lines; the 75 pictures built were checked in the dumps.
+The icons were not seen on screen in a scripted run (they appear in E. Gadd's lab and on
+the Game Boy Horror); their keys come from the same pack as the text lines' keys, which
+matched.
 
 ## Test aids
 

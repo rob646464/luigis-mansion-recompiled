@@ -136,10 +136,12 @@ function(lm_runtime_target tgt)
         ${CMAKE_SOURCE_DIR}/extern/aurora/include/dolphin ${CMAKE_SOURCE_DIR}/extern/aurora/include)
     target_compile_definitions(${tgt} PRIVATE TARGET_PC=1)
     target_link_libraries(${tgt} PRIVATE aurora::main aurora::core aurora::gx aurora::vi aurora::pad
-        aurora::si aurora::os aurora::dvd aurora::card)
+        aurora::si aurora::os aurora::dvd aurora::card PNG::PNG)  # PNG: button prompt symbols
     # Shipped shader/pipeline precache list (tools/pipelines/sweep.py; docs/RENDERING.md).
     add_custom_command(TARGET ${tgt} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/data/pipelines.bin $<TARGET_FILE_DIR:${tgt}>)
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/data/pipelines.bin $<TARGET_FILE_DIR:${tgt}>
+        # Controller symbols for the button prompts (src/recomp/button_prompts.cpp).
+        COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/data/button_prompts $<TARGET_FILE_DIR:${tgt}>/button_prompts)
     if (WIN32)
         target_link_libraries(${tgt} PRIVATE dbghelp winhttp bcrypt)  # winhttp/bcrypt: updater
         # longPathAware (docs/SETUP.md "Long paths"): merged into the default manifest by the linker step.
@@ -241,6 +243,7 @@ set(LM_LLVM_DIR "${_cxx_dir}" CACHE PATH "LLVM bin directory whose clang and lld
 install(TARGETS LuigisMansionRecomp RUNTIME DESTINATION .)
 install(FILES NOTICE.md DESTINATION .)
 install(FILES data/pipelines.bin DESTINATION .)
+install(DIRECTORY data/button_prompts DESTINATION .)
 install(FILES packaging/LLVM-LICENSE.TXT DESTINATION llvm)
 if (WIN32)
     install(FILES packaging/windows/README.txt DESTINATION .)

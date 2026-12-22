@@ -31,6 +31,7 @@
 #include "recomp/precache.h"
 #include "recomp/runtime.h"
 #include "recomp/sched.h"
+#include "recomp/button_prompts.h"
 #include "recomp/texture_packs.h"
 #include "recomp/widescreen.h"
 #ifndef LM_STATIC_MODULE
@@ -398,6 +399,7 @@ int main(int argc, char* argv[]) {
 #endif
     std::printf("Opened %s (%s)\n", disc.c_str(), discId);
     texpacks::init(discId);  // texture packs + dumper (docs/TEXTURE_PACKS.md), loaded in the background
+    prompts::init(discId);   // button prompts for the controller in use (docs/CONTROLS.md)
 
     frame::start(&boot);
     if (std::getenv("LM_WATCHDOG")) {
@@ -562,6 +564,7 @@ int main(int argc, char* argv[]) {
     vi::stopTimer();
     frame::stop();
     audio::outShutdown();
+    prompts::shutdown();
     texpacks::shutdown();
     aurora_shutdown();
     port::recovery::onExit();

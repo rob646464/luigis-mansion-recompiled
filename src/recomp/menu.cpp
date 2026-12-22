@@ -20,6 +20,7 @@
 #include "recomp/silly_world.h"
 #include "recomp/silly.h"
 #include "recomp/skip.h"
+#include "recomp/button_prompts.h"
 #include "recomp/texture_packs.h"
 #include "recomp/mods.h"
 #include "recomp/ui_scale.h"
@@ -2192,6 +2193,7 @@ void draw() {
     scriptedSettings();
     syncMatchWindow();
     recomp::texpacks::hostFrame();
+    recomp::prompts::hostFrame();
     skip::drawOverlay();
     recomp::gx::applyAccuracySettings();
     recomp::enh::applySettings();
