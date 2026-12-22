@@ -91,6 +91,10 @@ the code is the same here.
 
 ## Interactions with the port's other features
 
+- **Button prompts** (docs/CONTROLS.md "Button prompts"): with a gamepad of another family on
+  port 1, the 25 button pictures are replaced by the port at a priority above every pack, so a
+  pack's version of them is not shown. Choose "GameCube" under F1 > Controls > Ports > Button
+  prompts to let the pack's show.
 - **Silly Luigi colours** (cap/shirt/overalls/shoes/Poltergust, src/recomp/silly.cpp) hand
   Aurora a recoloured copy of Luigi's CMPR textures (GXInitTexObj): the recoloured texture has another
   hash, so a pack's Luigi texture applies only with those colours at their defaults (as in Dolphin
