@@ -240,6 +240,7 @@ endif ()
 set(LM_LLVM_DIR "${_cxx_dir}" CACHE PATH "LLVM bin directory whose clang and lld-link (Windows) / ld.lld (Linux) are bundled on install")
 install(TARGETS LuigisMansionRecomp RUNTIME DESTINATION .)
 install(FILES NOTICE.md DESTINATION .)
+install(FILES recomplauncher.json DESTINATION .)  # how RecompLauncher sets up and starts the game
 install(FILES data/pipelines.bin DESTINATION .)
 install(FILES packaging/LLVM-LICENSE.TXT DESTINATION llvm)
 if (WIN32)
