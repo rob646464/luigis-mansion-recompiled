@@ -475,6 +475,10 @@ void updatesSection() {
         ImGui::Text("Luigi's Mansion Recompiled %s (LM_UPDATE_VERSION: checking as %s)", up::buildVersion(), up::currentVersion());
     else
         ImGui::Text("Luigi's Mansion Recompiled %s", up::buildVersion());
+    if (port::underLauncher()) {
+        ImGui::TextDisabled("RecompLauncher keeps this up to date.");
+        return;
+    }
     auto& u = port::settings().updates;
     sDirty |= recomp::menu::Checkbox("Check for updates at startup", &u.checkAtStartup);
     ImGui::SetItemTooltip("When the game starts, asks GitHub in the background whether a newer release is out\n"
@@ -707,6 +711,11 @@ void dataSection() {
         const auto s = p.u8string();
         return std::string(s.begin(), s.end());
     };
+    if (loc.launcher) {
+        ImGui::Text("RecompLauncher's data folder (settings, saves, the game module, caches):");
+        ImGui::TextWrapped("%s", u8(loc.root).c_str());
+        return;
+    }
     static std::string sMoveError;
     if (loc.portable) {
         ImGui::Text("Portable: settings, saves, the game module and caches are stored next to the program in");
@@ -822,12 +831,16 @@ void gameTab() {
                 ImGui::SetItemTooltip("Saves the settings and restarts with the chosen version (unsaved game progress is lost).");
             }
         }
-        if (recomp::menu::Button("Add or change discs...")) {
-            port::saveSettings();
-            port::relaunch(true);
+        if (port::underLauncher()) {
+            ImGui::TextDisabled("Add or change discs in RecompLauncher.");
+        } else {
+            if (recomp::menu::Button("Add or change discs...")) {
+                port::saveSettings();
+                port::relaunch(true);
+            }
+            ImGui::SetItemTooltip("Restarts into the setup screen to add a USA, European or Japanese disc image or replace one\n"
+                                  "(unsaved game progress is lost).");
         }
-        ImGui::SetItemTooltip("Restarts into the setup screen to add a USA, European or Japanese disc image or replace one\n"
-                              "(unsaved game progress is lost).");
     }
     ImGui::Separator();
     auto& e = port::settings().enhancements;

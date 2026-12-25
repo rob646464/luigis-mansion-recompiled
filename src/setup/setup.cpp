@@ -9,6 +9,7 @@
 #include "recomp/ui_scale.h"
 #include "setup/disc.h"
 #include "setup/disc_check.h"
+#include "setup/file_lock.h"
 #include "setup/hm_overlay.h"
 #include "setup/mods_build.h"
 #include "setup/module_builder.h"
@@ -385,11 +386,15 @@ bool run(const Options& opts, LaunchInfo& launch) {
     port::loadInstall();
     auto& inst = port::install();
     Slot slots[kSlots];
-    slots[0].path = !opts.usDisc.empty() ? opts.usDisc : inst.usDisc;
-    slots[1].path = !opts.palDisc.empty() ? opts.palDisc : inst.palDisc;
-    slots[2].path = !opts.jpnDisc.empty() ? opts.jpnDisc : inst.jpnDisc;
+    const std::string stored[kSlots] = {inst.usDisc, inst.palDisc, inst.jpnDisc};
+    const std::string given[kSlots] = {opts.usDisc, opts.palDisc, opts.jpnDisc};
+    // RecompLauncher passes every disc the player picked, so one it no longer passes was removed.
+    const bool onlyGiven = opts.game && port::underLauncher();
+    for (int i = 0; i < kSlots; i++) slots[i].path = !given[i].empty() || onlyGiven ? given[i] : stored[i];
     for (int i = 0; i < kSlots; i++) validate(slots[i], GameVersion(i));
     GameVersion base = inst.base;
+    // A new --game disc is played; with the same one, the version chosen in F1 > Game stays.
+    if (opts.game && given[int(*opts.game)] != stored[int(*opts.game)]) base = *opts.game;
     auto anyValid = [&] {
         for (const Slot& s : slots)
             if (s.valid) return true;
@@ -511,7 +516,8 @@ bool run(const Options& opts, LaunchInfo& launch) {
                 });
             } else if (screen == Screen::Checking || wantBegin) {
                 wantBegin = false;
-                if (warned() && !opts.autoStart) {
+                // (RecompLauncher's Play opens the game: the log and a crash message name the damage.)
+                if (warned() && !opts.autoStart && !onlyGiven) {
                     showUi = true;
                     screen = Screen::Pick;
                 } else {
@@ -728,6 +734,118 @@ bool run(const Options& opts, LaunchInfo& launch) {
         inst.discProblem = s.check && !s.check->ok() ? "the disc image is damaged or modified: " + s.check->summary(6) : "";
     }
     return true;
+}
+
+bool sortDiscs(Options& opts, std::string& badId, std::string& error) {
+    std::string* const slot[kSlots] = {&opts.usDisc, &opts.palDisc, &opts.jpnDisc};
+    bool taken[kSlots] = {};
+    for (const DiscArg& d : opts.discs) {
+        GameVersion v{};
+        badId = d.id;
+        if (!probeDisc(d.path, v, error)) return false;
+        if (taken[int(v)]) {
+            error = std::string("This is the same release (") + port::regionName(v) + ", " + port::gameId(v) +
+                    ") as another disc you chose. Choose a disc of another region, or leave this one out.";
+            return false;
+        }
+        taken[int(v)] = true;
+        *slot[int(v)] = d.path;
+        if (!opts.game) opts.game = v;
+    }
+    badId.clear();
+    return true;
+}
+
+int prepare(Options& opts) {
+    const auto say = [](float f, std::string text) {
+        std::replace(text.begin(), text.end(), '\n', ' ');
+        std::printf("progress %.2f %s\n", double(std::clamp(f, 0.0f, 1.0f)), text.c_str());
+        std::fflush(stdout);
+    };
+    const auto fail = [](const std::string& text) {  // the reason is the last line printed
+        std::printf("%s\n", text.c_str());
+        std::fflush(stdout);
+        return 1;
+    };
+    if (const std::string p = port::installPathProblem(); !p.empty()) return fail(p);
+    const std::filesystem::path data = port::dataDir();
+    std::string badId, error;
+    if (opts.discs.empty()) return fail("--prepare needs your disc image: --game=<path>");
+    say(0.0f, "Reading the disc");
+    if (!sortDiscs(opts, badId, error)) {
+        std::replace(error.begin(), error.end(), '\n', ' ');
+        return fail("wrong-input " + badId + " " + error);
+    }
+
+    // One run at a time. A run that was cancelled can take a moment to end.
+    FileLock lock;
+    for (int i = 0; !lock.take(data / "setup.lock"); i++) {
+        if (i == 60) return fail("The game is already being set up, or its data folder cannot be written: " + port::displayPath(data));
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    }
+    // What a cancelled run left: a half-built module's sources and objects. Its compiler processes
+    // can hold some of them open for a moment after the kill.
+    for (int i = 0; i < kSlots; i++) {
+        const auto left = port::longPath(moduleDir(GameVersion(i)) / "build");
+        std::error_code ec;
+        for (int tries = 0; tries < 40; tries++) {
+            std::filesystem::remove_all(left, ec);
+            if (!std::filesystem::exists(left, ec)) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        }
+    }
+
+    Slot slots[kSlots];
+    slots[0].path = opts.usDisc;
+    slots[1].path = opts.palDisc;
+    slots[2].path = opts.jpnDisc;
+    for (int i = 0; i < kSlots; i++) {
+        validate(slots[i], GameVersion(i));
+        if (!slots[i].valid || slots[i].check) continue;
+        // The disc image check, here instead of at the first start. A damaged image is reported,
+        // not refused, like "Play anyway" on the setup screen.
+        slots[i].check = checkDiscFiles(slots[i].path, slots[i].version, nullptr, nullptr);
+        if (!slots[i].check) continue;
+        saveDiscCheck(slots[i].path, slots[i].version, *slots[i].check);
+        logCheck(slots[i]);
+    }
+    std::fflush(stdout);
+
+    const std::filesystem::path stamp = port::longPath(data / "setup.done");
+    const auto finish = [&](const char* text) {
+        std::ofstream out(stamp, std::ios::binary | std::ios::trunc);
+        out << "The game is set up (docs/SETUP.md \"RecompLauncher\").\n";
+        out.close();
+        if (!out) return fail("Could not write " + port::displayPath(stamp));
+        say(1.0f, text);
+        return 0;
+    };
+    // (Mods are prepared at the game's start, where F1 > Mods reports the ones that fail.)
+    const Plan plan = makePlan(slots, *opts.game);
+    if (plan.empty()) return finish("Already built");
+    std::error_code ec;
+    std::filesystem::remove(stamp, ec);
+
+    Job job;
+    startJob(job, slots, plan, *opts.game);
+    std::string shown;
+    for (bool done = false; !done;) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        std::string stage;
+        float f = 0.0f;
+        {
+            std::lock_guard lk(job.m);
+            done = job.done;
+            stage = job.stage;
+            f = job.fraction;
+            error = job.error;
+        }
+        if (done || stage == shown) continue;
+        shown = stage;
+        say(0.05f + 0.94f * f, stage);
+    }
+    if (!job.ok) return fail(error);
+    return finish("Ready to play");
 }
 
 }  // namespace setup

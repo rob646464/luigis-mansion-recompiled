@@ -205,6 +205,33 @@ Command-line helpers (testing): `--us-disc <path>`, `--pal-disc <path>` prefill 
 `LM_CACHE_DIR` separates the GPU caches of test runs; pointing `APPDATA` at an empty folder
 gives a fresh install.
 
+### RecompLauncher
+
+`recomplauncher.json` (repo root, installed next to the program in every package) tells
+[RecompLauncher](https://recomplauncher.com) how to set up, start and configure the game. The parts
+of the program behind it:
+
+- **`--game=<path>`** (or `--game <path>`): a disc image of any supported release; the program reads
+  which one it is. `--game2` and `--game3` add another release each (`setup::sortDiscs`). The
+  `--game` disc is the version that runs at first; after that the choice in F1 > Game stays until
+  another `--game` disc is given. With valid discs the setup screen is skipped as usual; an image that
+  cannot be used gives a message and exit code 1.
+- **`--prepare`** (with `--game`): what the setup screen builds (game modules, Hidden Mansion
+  overlays, disc image check), without a window (`setup::prepare`). Prints
+  `progress <0-1> <text>` lines and exits with 0, or with 1 and the reason in the last line
+  (`wrong-input <game|game2|game3> <reason>` for a disc it cannot use). When everything is current it
+  prints `progress 1.00 Already built`. `setup.done` in the data folder is written last and removed
+  before a build; `setup.lock` is held open by the running step (the system releases it when the
+  step is killed), and a cancelled run's `game/<id>/build` folders are removed at the next one. Mods
+  and shaders are still prepared at the game's start.
+- **`RECOMPLAUNCHER_DATA=<folder>`**: everything the port writes goes there, in the portable layout,
+  the shader caches in its `cache` folder. It wins over portable mode, and nothing is moved or copied
+  from the system folders. `LuigisMansionRecompiled.sh` writes its log there too.
+- **`RECOMPLAUNCHER=1`**: the updater is off (no startup check, download or clean-up; F1 > Game says
+  RecompLauncher keeps the game up to date), F1 > Game has no disc and data folder buttons, only the
+  discs given as arguments are used, and a damaged disc image is logged instead of opening the setup
+  screen.
+
 ### When the game does not start (start-up recovery)
 
 Issue #17: after a fatal error in play the player could no longer start the game, and nothing

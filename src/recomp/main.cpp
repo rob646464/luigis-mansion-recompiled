@@ -45,6 +45,7 @@
 #include <string>
 #include <thread>
 #include <chrono>
+#include <vector>
 
 namespace recomp {
 u32 copyDispCount();  // hle_gx.cpp
@@ -162,6 +163,20 @@ std::string argValue(int argc, char** argv, const char* name) {
         if (std::strcmp(argv[i], name) == 0) return argv[i + 1];
     return {};
 }
+
+// The disc images of --game, --game2 and --game3 (any release in any of them), as --game=<path> or
+// --game <path>.
+std::vector<setup::DiscArg> discArgs(int argc, char** argv) {
+    std::vector<setup::DiscArg> discs;
+    for (const char* id : {"game", "game2", "game3"}) {
+        const std::string name = std::string("--") + id;
+        std::string path = argValue(argc, argv, name.c_str());
+        for (int i = 1; i < argc; i++)
+            if (std::strncmp(argv[i], (name + "=").c_str(), name.size() + 1) == 0) path = argv[i] + name.size() + 1;
+        if (!path.empty()) discs.push_back({id, path});
+    }
+    return discs;
+}
 #endif
 
 // Hang reports (port/crash_handler.h): whether the game itself kept running and what Aurora's
@@ -193,6 +208,15 @@ int main(int argc, char* argv[]) {
     // Windows: no console window for players; output to a terminal, a redirect or last_run.log.
     port::recovery::setupConsole(argc, argv);
     port::installCrashHandler();
+#ifndef LM_STATIC_MODULE
+    // --prepare: build the game from the given discs without a window, then exit (docs/SETUP.md
+    // "RecompLauncher").
+    if (hasArg(argc, argv, "--prepare")) {
+        setup::Options po;
+        po.discs = discArgs(argc, argv);
+        return setup::prepare(po);
+    }
+#endif
     port::setHangDetail(&hangDetail);
     port::startHangWatchdog();
     port::parseOptions(argc, argv);
@@ -348,6 +372,16 @@ int main(int argc, char* argv[]) {
     so.palDisc = argValue(argc, argv, "--pal-disc");
     so.jpnDisc = argValue(argc, argv, "--jpn-disc");
     so.mod = argValue(argc, argv, "--mod");
+    so.discs = discArgs(argc, argv);
+    if (std::string id, why; !setup::sortDiscs(so, id, why)) {
+        const std::string text = "The disc image given with --" + id + " cannot be used.\n\n" + why;
+        std::fprintf(stderr, "%s\n", text.c_str());
+        if (!std::getenv("LM_BACKGROUND"))  // automated runs must not block on a dialog
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Luigi's Mansion Recompiled", text.c_str(), nullptr);
+        port::recovery::onExit();
+        aurora_shutdown();
+        return 1;
+    }
     setup::LaunchInfo launch;
     if (!setup::run(so, launch)) {
         port::recovery::onExit();

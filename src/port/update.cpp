@@ -1514,6 +1514,10 @@ State state() {
 }
 
 void startupCheck() {
+    if (port::underLauncher()) {
+        ulog("off: RecompLauncher keeps the game up to date");
+        return;
+    }
     if (!port::settings().updates.checkAtStartup) {
         ulog("startup check off (F1 > Game)");
         return;
@@ -1531,6 +1535,7 @@ void startupCheck() {
 }
 
 void checkNow() {
+    if (port::underLauncher()) return;
     {
         std::lock_guard lk(sM);
         if (sBusy) return;
@@ -1542,6 +1547,7 @@ void checkNow() {
 }
 
 void download() {
+    if (port::underLauncher()) return;
     {
         std::lock_guard lk(sM);
         if (sBusy || (sState.phase != Phase::Available && sState.phase != Phase::Failed) || sCand.info.tag.empty()) return;
@@ -1590,6 +1596,7 @@ void download() {
 void cancel() { sCancel = true; }
 
 void installAndRestart() {
+    if (port::underLauncher()) return;
     fs::path root;
     std::string tag;
     {
@@ -1734,6 +1741,7 @@ bool dismissed() {
 }
 
 void cleanupAfterUpdate() {
+    if (port::underLauncher()) return;  // the program folder is the launcher's
     const fs::path dir = installDir();
     std::error_code ec;
 #ifndef _WIN32

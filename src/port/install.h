@@ -75,6 +75,7 @@ InstallState& install();
 //                       Mansion overlays, memory cards, screenshots
 //            cacheDir   $XDG_CACHE_HOME/Luigi's Mansion Recompiled (~/.cache/...): GPU pipeline/shader caches
 //   Portable mode (both): all three are <program folder>/portable (the Windows layout).
+//   Under RecompLauncher: RECOMPLAUNCHER_DATA (the same layout), caches in its cache folder.
 std::filesystem::path configDir();
 std::filesystem::path dataDir();
 std::filesystem::path cacheDir();
@@ -85,7 +86,8 @@ std::filesystem::path cacheDir();
 // before the restart); LM_PORTABLE=0 forces the system folders (testing).
 struct DataLocation {
     bool portable = false;
-    std::filesystem::path root;    // portable: <exeDir>/portable
+    bool launcher = false;         // RECOMPLAUNCHER_DATA: RecompLauncher's data folder (wins over portable mode)
+    std::filesystem::path root;    // portable: <exeDir>/portable; launcher: the folder it gave
     std::filesystem::path exeDir;  // folder of the running program
     bool requested = false;        // portable.txt / portable folder / LM_PORTABLE=1
     bool forcedByEnv = false;      // LM_PORTABLE=1: the menu cannot switch it off
@@ -94,6 +96,9 @@ struct DataLocation {
     bool moveFailed = false;
 };
 const DataLocation& dataLocation();
+// Started by RecompLauncher (RECOMPLAUNCHER=1): it installs and updates the game and asks for the
+// discs, so the updater and the disc and data folder buttons are off (docs/SETUP.md "RecompLauncher").
+bool underLauncher();
 std::filesystem::path exeDir();
 // The system folders (Windows: one, Linux: config, data, cache), whatever mode runs.
 std::vector<std::filesystem::path> systemDirs();

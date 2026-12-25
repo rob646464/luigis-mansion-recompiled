@@ -83,8 +83,12 @@ const char* availNote(Avail a) {
     case Avail::Yes: return nullptr;
     case Avail::OtherBaseUs: return "applies when playing the USA version";
     case Avail::OtherBasePal: return "applies when playing the European version";
-    case Avail::NeedsUsDisc: return "needs the USA disc: F1 > Game > Add or change discs";
-    case Avail::NeedsPalDisc: return "needs the European disc: F1 > Game > Add or change discs";
+    case Avail::NeedsUsDisc:
+        return underLauncher() ? "needs the USA disc: add it in RecompLauncher"
+                               : "needs the USA disc: F1 > Game > Add or change discs";
+    case Avail::NeedsPalDisc:
+        return underLauncher() ? "needs the European disc: add it in RecompLauncher"
+                               : "needs the European disc: F1 > Game > Add or change discs";
     case Avail::NotYet: return "not available on the European version yet; play the USA version";
     case Avail::NotOnJpn: return "not available on the Japanese version yet";
     }
@@ -585,6 +589,14 @@ DataLocation computeLocation() {
     DataLocation l;
     l.exeDir = computeExeDir();
     std::error_code ec;
+    if (const fs::path root = envPath("RECOMPLAUNCHER_DATA"); !root.empty()) {
+        fs::create_directories(longPath(root), ec);
+        l.launcher = true;
+        l.root = root;
+        std::printf("[data] RecompLauncher's data folder: %s\n", displayPath(l.root).c_str());
+        std::fflush(stdout);
+        return l;
+    }
     // Leftovers of a move that stopped half-way: the copy before its switch (the source is
     // untouched) or the old portable folder after a move back (its data is in the system folders).
     fs::remove_all(longPath(l.exeDir / kPortableTmp), ec);
@@ -622,6 +634,14 @@ DataLocation computeLocation() {
 const DataLocation& dataLocation() {
     static const DataLocation sLoc = computeLocation();
     return sLoc;
+}
+
+bool underLauncher() {
+    static const bool sOn = [] {
+        const char* v = std::getenv("RECOMPLAUNCHER");
+        return v && std::strcmp(v, "1") == 0;
+    }();
+    return sOn;
 }
 
 fs::path exeDir() { return dataLocation().exeDir; }
@@ -689,16 +709,21 @@ std::string requestDataMove(bool toPortable) {
 
 std::filesystem::path configDir() {
     const auto& l = dataLocation();
-    return l.portable ? l.root : sysDir(Kind::Config, true);
+    return l.portable || l.launcher ? l.root : sysDir(Kind::Config, true);
 }
 
 std::filesystem::path dataDir() {
     const auto& l = dataLocation();
-    return l.portable ? l.root : sysDir(Kind::Data, true);
+    return l.portable || l.launcher ? l.root : sysDir(Kind::Data, true);
 }
 
 std::filesystem::path cacheDir() {
     const auto& l = dataLocation();
+    if (l.launcher) {  // a folder of its own: the launcher's save backups leave it out
+        std::error_code ec;
+        fs::create_directories(longPath(l.root / "cache"), ec);
+        return l.root / "cache";
+    }
     return l.portable ? l.root : sysDir(Kind::Cache, true);
 }
 
@@ -793,7 +818,9 @@ std::string dataPathProblem() {
            " characters long. Windows' long path support is off on this PC, so files deeper than " +
            std::to_string(kMaxPlainPath) + " characters (memory card saves, shader caches) cannot be written there: "
            "saving may fail.\n\nUse " +
-           std::string(dataLocation().portable ? "a shorter game folder (portable mode)" : "a %APPDATA% folder") +
+           std::string(dataLocation().launcher   ? "a library folder"
+                       : dataLocation().portable ? "a shorter game folder (portable mode)"
+                                                 : "a %APPDATA% folder") +
            " of at most " + std::to_string(kMaxPlainPath - kDeepestDataFile) + " characters, or turn on long paths in Windows (the LongPathsEnabled setting, needs an administrator).";
 #else
     return {};
