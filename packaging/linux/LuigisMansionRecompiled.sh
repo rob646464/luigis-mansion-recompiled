@@ -11,7 +11,10 @@ case "${LM_PORTABLE:-}" in
     "") { [ -e "$HERE/portable.txt" ] || [ -d "$HERE/portable" ]; } && PORTABLE=1 ;;
     *) PORTABLE=1 ;;
 esac
-if [ "$PORTABLE" = 1 ] && mkdir -p "$HERE/portable" 2>/dev/null && [ -w "$HERE/portable" ]; then
+# RecompLauncher's data folder wins over both.
+if [ -n "${RECOMPLAUNCHER_DATA:-}" ] && mkdir -p "$RECOMPLAUNCHER_DATA"; then
+    DATA="$RECOMPLAUNCHER_DATA"
+elif [ "$PORTABLE" = 1 ] && mkdir -p "$HERE/portable" 2>/dev/null && [ -w "$HERE/portable" ]; then
     DATA="$HERE/portable"
 else
     DATA_BASE="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -44,7 +47,11 @@ chmod +x "$HERE/LuigisMansionRecomp" "$HERE/llvm/bin/clang" "$HERE/llvm/bin/ld.l
 } > "$LOG"
 # The exit status goes through a temporary file (outside the data folder, which the game may move
 # to or from portable mode while this script waits).
-STATUS_FILE=$(mktemp 2>/dev/null || echo "/tmp/lm-exit-status.$$")
+if [ -n "${RECOMPLAUNCHER_DATA:-}" ]; then
+    STATUS_FILE="$DATA/.last_exit_status"
+else
+    STATUS_FILE=$(mktemp 2>/dev/null || echo "/tmp/lm-exit-status.$$")
+fi
 rm -f "$STATUS_FILE"
 { "$HERE/LuigisMansionRecomp" "$@"; echo $? > "$STATUS_FILE"; } 2>&1 | tee -a "$LOG"
 STATUS=$(cat "$STATUS_FILE" 2>/dev/null || echo 1)

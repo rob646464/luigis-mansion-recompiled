@@ -1,0 +1,278 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Luigi's Mansion Recompiled",
+  "repo": "rob646464/luigis-mansion-recompiled",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Luigi's Mansion disc, USA, Europe or Japan (.iso, .rvz, .wia, .gcz, .wbfs)",
+      "help": "GLME01, GLMP01 or GLMJ01, first printing. This is the version you play first; one disc is enough.",
+      "role": "game",
+      "formats": [{ "type": "file", "extensions": ["iso", "gcm", "rvz", "wia", "gcz", "ciso", "wbfs", "tgc"] }],
+      "check": { "ids": ["GLME01", "GLMP01", "GLMJ01"] }
+    },
+    {
+      "id": "game2",
+      "label": "A second region's disc (.iso, .rvz, .wia, .gcz, .wbfs)",
+      "help": "Optional. With the USA and European discs you get both Hidden Mansions and every feature. Switch versions in the game: F1 > Game.",
+      "role": "dlc",
+      "optional": true,
+      "formats": [{ "type": "file", "extensions": ["iso", "gcm", "rvz", "wia", "gcz", "ciso", "wbfs", "tgc"] }],
+      "check": { "ids": ["GLME01", "GLMP01", "GLMJ01"] }
+    },
+    {
+      "id": "game3",
+      "label": "A third region's disc (.iso, .rvz, .wia, .gcz, .wbfs)",
+      "help": "Optional. The one of the three regions you haven't chosen above.",
+      "role": "dlc",
+      "optional": true,
+      "formats": [{ "type": "file", "extensions": ["iso", "gcm", "rvz", "wia", "gcz", "ciso", "wbfs", "tgc"] }],
+      "check": { "ids": ["GLME01", "GLMP01", "GLMJ01"] }
+    }
+  ],
+  "prepare": {
+    "program": ["LuigisMansionRecomp.exe", "LuigisMansionRecomp"],
+    "args": ["--prepare", "--game={input:game}", "--game2={input:game2}", "--game3={input:game3}"],
+    "label": "Building the game from your disc",
+    "done": ["{data}/setup.done"]
+  },
+  "start": {
+    "program": ["LuigisMansionRecomp.exe", "LuigisMansionRecompiled.sh", "LuigisMansionRecomp"],
+    "args": ["--game={input:game}", "--game2={input:game2}", "--game3={input:game3}"],
+    "opens": "game"
+  },
+  "config": [
+    { "id": "main", "format": "ini", "file": [{ "path": "{data}/settings.ini" }] }
+  ],
+  "settings": [
+    {
+      "id": "fps",
+      "label": "Frame Rate",
+      "help": "The game runs at 30 frames a second. Above that, the frames in between are interpolated.",
+      "group": "Video",
+      "choices": [
+        { "label": "Original (30)", "set": { "video/target_fps": "30", "video/match_display_refresh": "false", "video/unlimited_fps": "false" } },
+        { "label": "60", "set": { "video/target_fps": "60", "video/match_display_refresh": "false", "video/unlimited_fps": "false" } },
+        { "label": "120", "set": { "video/target_fps": "120", "video/match_display_refresh": "false", "video/unlimited_fps": "false" } },
+        { "label": "144", "set": { "video/target_fps": "144", "video/match_display_refresh": "false", "video/unlimited_fps": "false" } },
+        { "label": "240", "set": { "video/target_fps": "240", "video/match_display_refresh": "false", "video/unlimited_fps": "false" } },
+        { "label": "Match the display", "set": { "video/match_display_refresh": "true", "video/unlimited_fps": "false" } },
+        { "label": "Unlimited", "set": { "video/unlimited_fps": "true" } }
+      ],
+      "defaults": { "video/target_fps": "30", "video/match_display_refresh": "false", "video/unlimited_fps": "false" }
+    },
+    {
+      "id": "resolution",
+      "label": "Render Resolution",
+      "help": "A multiple of the console's 480 lines.",
+      "group": "Video",
+      "choices": [
+        { "label": "Match the window", "set": { "video/resolution_scale": "0" } },
+        { "label": "1x (480p)", "set": { "video/resolution_scale": "1" } },
+        { "label": "2x (960p)", "set": { "video/resolution_scale": "2" } },
+        { "label": "3x (1440p)", "set": { "video/resolution_scale": "3" } },
+        { "label": "4x (1920p)", "set": { "video/resolution_scale": "4" } },
+        { "label": "5x (2400p)", "set": { "video/resolution_scale": "5" } },
+        { "label": "6x (2880p)", "set": { "video/resolution_scale": "6" } },
+        { "label": "7x (3360p)", "set": { "video/resolution_scale": "7" } },
+        { "label": "8x (3840p)", "set": { "video/resolution_scale": "8" } }
+      ],
+      "defaults": { "video/resolution_scale": "0" }
+    },
+    {
+      "id": "aspect",
+      "label": "Aspect Ratio",
+      "group": "Video",
+      "choices": [
+        { "label": "Match the window", "set": { "video/aspect": "1" } },
+        { "label": "Original 4:3", "set": { "video/aspect": "0" } },
+        { "label": "16:9", "set": { "video/aspect": "2" } },
+        { "label": "16:10", "set": { "video/aspect": "3" } },
+        { "label": "21:9", "set": { "video/aspect": "4" } },
+        { "label": "32:9", "set": { "video/aspect": "5" } }
+      ],
+      "defaults": { "video/aspect": "1" }
+    },
+    {
+      "id": "fullscreen",
+      "label": "Fullscreen",
+      "group": "Video",
+      "choices": [
+        { "label": "Off", "set": { "video/fullscreen": "false" } },
+        { "label": "On", "set": { "video/fullscreen": "true" } }
+      ],
+      "defaults": { "video/fullscreen": "false" }
+    },
+    {
+      "id": "vsync",
+      "label": "VSync",
+      "help": "No tearing. The frame rate is limited to the display's refresh rate.",
+      "group": "Video",
+      "choices": [
+        { "label": "On", "set": { "video/vsync": "true" } },
+        { "label": "Off", "set": { "video/vsync": "false" } }
+      ],
+      "defaults": { "video/vsync": "true" }
+    },
+    {
+      "id": "msaa",
+      "label": "Anti-Aliasing",
+      "help": "2x and 8x need Direct3D 12. A graphics card that can't do the one you pick uses a lower one.",
+      "group": "Video",
+      "choices": [
+        { "label": "Off", "set": { "video/msaa": "1" } },
+        { "label": "2x", "set": { "video/msaa": "2" } },
+        { "label": "4x", "set": { "video/msaa": "4" } },
+        { "label": "8x", "set": { "video/msaa": "8" } }
+      ],
+      "defaults": { "video/msaa": "1" }
+    },
+    {
+      "id": "enhanced_lighting",
+      "label": "Enhanced Lighting",
+      "help": "Per-pixel and colored lights, soft shadows, a realistic flashlight beam and bloom. Needs a stronger graphics card. The quality is in the game: F1 > Visuals.",
+      "group": "Video",
+      "choices": [
+        { "label": "Off", "set": { "enhanced_lighting/enabled": "false" } },
+        { "label": "On", "set": { "enhanced_lighting/enabled": "true" } }
+      ],
+      "defaults": { "enhanced_lighting/enabled": "false" }
+    },
+    {
+      "id": "crt",
+      "label": "CRT Filter",
+      "group": "Video",
+      "choices": [
+        { "label": "Off", "set": { "crt/enabled": "false" } },
+        { "label": "On", "set": { "crt/enabled": "true" } }
+      ],
+      "defaults": { "crt/enabled": "false" }
+    },
+    {
+      "id": "master_volume",
+      "label": "Volume",
+      "group": "Sound",
+      "slider": { "key": "audio/master_volume", "min": 0, "max": 1, "step": 0.05, "format": "%g" },
+      "defaults": { "audio/master_volume": "1" }
+    },
+    {
+      "id": "music_volume",
+      "label": "Music Volume",
+      "group": "Sound",
+      "slider": { "key": "audio/music_volume", "min": 0, "max": 1, "step": 0.05, "format": "%g" },
+      "defaults": { "audio/music_volume": "1" }
+    },
+    {
+      "id": "sfx_volume",
+      "label": "Sound Effects Volume",
+      "group": "Sound",
+      "slider": { "key": "audio/sfx_volume", "min": 0, "max": 1, "step": 0.05, "format": "%g" },
+      "defaults": { "audio/sfx_volume": "1" }
+    },
+    {
+      "id": "output",
+      "label": "Speakers",
+      "group": "Sound",
+      "choices": [
+        { "label": "Stereo", "set": { "audio/output": "0" } },
+        { "label": "Mono", "set": { "audio/output": "1" } },
+        { "label": "Surround (the console's)", "set": { "audio/output": "2" } },
+        { "label": "5.1", "set": { "audio/output": "3" } },
+        { "label": "7.1", "set": { "audio/output": "4" } }
+      ],
+      "defaults": { "audio/output": "0" }
+    },
+    {
+      "id": "skip_cutscenes",
+      "label": "Skip Cutscenes with START",
+      "group": "Game",
+      "choices": [
+        { "label": "Off", "set": { "enhancements/skip_cutscenes": "false" } },
+        { "label": "On", "set": { "enhancements/skip_cutscenes": "true" } }
+      ],
+      "defaults": { "enhancements/skip_cutscenes": "false" }
+    },
+    {
+      "id": "language",
+      "label": "Language (European Version)",
+      "help": "For a new save. An existing save keeps its own language.",
+      "group": "Game",
+      "choices": [
+        { "label": "English", "set": { "enhancements/pal_language": "1" } },
+        { "label": "Deutsch", "set": { "enhancements/pal_language": "2" } },
+        { "label": "Français", "set": { "enhancements/pal_language": "3" } },
+        { "label": "Español", "set": { "enhancements/pal_language": "4" } },
+        { "label": "Italiano", "set": { "enhancements/pal_language": "5" } }
+      ],
+      "defaults": { "enhancements/pal_language": "1" }
+    },
+    {
+      "id": "pause_unfocused",
+      "label": "Pause in the Background",
+      "group": "Game",
+      "choices": [
+        { "label": "On", "set": { "enhancements/pause_on_focus_loss": "true" } },
+        { "label": "Off", "set": { "enhancements/pause_on_focus_loss": "false" } }
+      ],
+      "defaults": { "enhancements/pause_on_focus_loss": "true" }
+    },
+    {
+      "id": "show_fps",
+      "label": "Show Frame Rate",
+      "group": "Game",
+      "choices": [
+        { "label": "Off", "set": { "enhancements/show_fps": "false" } },
+        { "label": "On", "set": { "enhancements/show_fps": "true" } }
+      ],
+      "defaults": { "enhancements/show_fps": "false" }
+    }
+  ],
+  "saves": ["{data}/USA", "{data}/EUR", "{data}/JAP", "{data}/settings.ini"],
+  "folders": {
+    "saves": [{ "path": "{data}" }],
+    "logs": [{ "path": "{data}" }],
+    "mods": [{ "path": "{data}/mods" }],
+    "texture_packs": [{ "path": "{data}/texture_packs" }]
+  },
+  "actions": [
+    {
+      "id": "mods",
+      "label": "Open Mods Folder",
+      "help": "Put a .zip or .xdelta mod here, then switch it on in the game: F1 > Mods.",
+      "open": "mods"
+    },
+    {
+      "id": "texture_packs",
+      "label": "Open Texture Packs Folder",
+      "help": "Dolphin texture packs, one folder each. Switch them on in the game: F1 > Visuals > Texture packs.",
+      "open": "texture_packs"
+    }
+  ],
+  "system": {
+    "windows": {
+      "version": "10",
+      "graphics": { "d3d12": "12" },
+      "minimum": {
+        "os": "64-bit Windows 10 or 11",
+        "gpu": "A graphics card with Direct3D 12 support"
+      }
+    },
+    "linux": {
+      "glibc": "2.34",
+      "graphics": { "vulkan": "1.1" },
+      "minimum": {
+        "os": "A 64-bit x86 PC (x86_64 / amd64) running Linux, with glibc 2.34 or newer and the C++ runtime of GCC 12 or newer",
+        "gpu": "A graphics driver with Vulkan support"
+      }
+    },
+    "macos": {
+      "version": "13",
+      "minimum": {
+        "os": "macOS 13 Ventura or newer",
+        "cpu": "Apple silicon (M1 or newer)"
+      }
+    },
+    "minimum": { "storage": "About 2 GB of free disk space (the game module built at first start, shader caches)" }
+  }
+}

@@ -113,7 +113,7 @@ function Get-CiMacPackage([string]$sha, [string]$branch, [string]$version, [stri
     $listing = Tool tar.exe -tzf $pkg
     if ($LASTEXITCODE) { $script:why = "$pkgName is not a readable .tar.gz"; return $null }
     $top = "LuigisMansionRecompiled-macos-arm64"
-    foreach ($f in @("LuigisMansionRecomp", "pipelines.bin", "llvm/bin/clang", "llvm/bin/ld64.lld", "README.txt", "NOTICE.md")) {
+    foreach ($f in @("LuigisMansionRecomp", "pipelines.bin", "llvm/bin/clang", "llvm/bin/ld64.lld", "README.txt", "NOTICE.md", "recomplauncher.json")) {
         if (-not ($listing -contains "$top/$f")) { $script:why = "$pkgName has no $top/$f"; return $null }
     }
     $outside = @($listing | Where-Object { $_ -and -not $_.StartsWith("$top/") -and $_ -ne $top })
@@ -204,7 +204,7 @@ try {
     if (Test-Path $zip) { Remove-Item -Force $zip }
     cmake --install "build/$Preset" --prefix $stage
     if ($LASTEXITCODE) { throw "cmake --install failed" }
-    foreach ($f in @("LuigisMansionRecomp.exe", "pipelines.bin", "llvm\bin\clang.exe", "llvm\bin\lld-link.exe")) {
+    foreach ($f in @("LuigisMansionRecomp.exe", "pipelines.bin", "recomplauncher.json", "llvm\bin\clang.exe", "llvm\bin\lld-link.exe")) {
         if (-not (Test-Path (Join-Path $stage $f))) { throw "package is missing $f" }
     }
     Compress-Archive -Path $stage -DestinationPath $zip
